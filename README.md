@@ -37,6 +37,7 @@ nearest-neighbor Tm, degenerate codons) inlined into each page.
 
 | URL | Tool |
 |---|---|
+| [/translate](https://yaronlab.tools/translate/) | Translate, ORF finder and mutagenesis: six-frame translation in any of the 25 NCBI genetic codes, a codon-aligned nucleotide and protein map whose tracks copy separately, automatic ORF ranking with affinity tags and fusion partners identified inside them, and primers plus thermocycler conditions for editing a selected stretch |
 | [/dna](https://yaronlab.tools/dna/) | DNA sequence toolbox: cleanup, reverse complement, DNA to RNA, case conversion, line wrapping, position numbering |
 
 ### Figures & data
