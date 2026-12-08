@@ -1,0 +1,2268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Translate, ORF finder and mutagenesis</title>
+<meta name="description" content="Six-frame translation with a codon-aligned nucleotide and protein map you can copy one track at a time, automatic ORF and affinity-tag identification, and mutagenesis primers with thermocycler conditions.">
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #ffffff; --ink: #1a202c; --muted: #64748b;
+    --accent: #2563eb; --accent-soft: #dbeafe; --accent-deep: #1e3a8a;
+    --border: #e2e8f0; --radius: 10px; --warn: #b45309; --ok: #16a34a; --bad: #b91c1c;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --hl-orf: #dcfce7; --hl-feat: #fef3c7; --hl-sel: #bfdbfe; --hl-stop: #fee2e2;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+         background: var(--bg); color: var(--ink); line-height: 1.5; }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 32px 20px 80px; }
+  .site-nav { font-size: 0.85rem; margin-bottom: 18px; }
+  .site-nav a { color: var(--muted); text-decoration: none; }
+  .site-nav a:hover { color: var(--accent); }
+  .site-nav .sep { color: var(--border); margin: 0 6px; }
+  h1 { font-size: 1.5rem; margin: 0 0 4px; }
+  h2.ch { font-size: 1.02rem; margin: 0 0 12px; }
+  .sub { color: var(--muted); font-size: 0.92rem; margin-bottom: 24px; }
+  .sub code, code.inl { font-family: var(--mono); font-size: 0.85em; background: var(--accent-soft); border-radius: 4px; padding: 0 4px; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; margin-bottom: 20px; }
+  label.block { font-weight: 600; font-size: 0.9rem; display: block; margin-bottom: 8px; }
+  textarea { width: 100%; min-height: 130px; padding: 10px 12px; font-family: var(--mono);
+    font-size: 0.85rem; line-height: 1.5; border: 1px solid var(--border); border-radius: 8px;
+    resize: vertical; white-space: pre; overflow-wrap: normal; overflow-x: auto; }
+  textarea:focus, select:focus, input:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
+  .hint { color: var(--muted); font-size: 0.8rem; margin-top: 6px; }
+  .stats { font-family: var(--mono); font-size: 0.78rem; color: var(--muted); margin-top: 8px; line-height: 1.6; }
+  button { font: inherit; font-weight: 600; border: none; border-radius: 8px; padding: 8px 16px;
+    cursor: pointer; background: var(--accent); color: #fff; }
+  button:hover { filter: brightness(1.08); }
+  button.secondary { background: #fff; color: var(--ink); border: 1px solid var(--border); }
+  button.secondary:hover { border-color: var(--accent); filter: none; }
+  button.small { padding: 4px 10px; font-size: 0.8rem; font-weight: 500; }
+  button.tiny { padding: 2px 7px; font-size: 0.74rem; font-weight: 500; background: #fff;
+    color: var(--ink); border: 1px solid var(--border); }
+  button.tiny:hover { border-color: var(--accent); filter: none; }
+  button:disabled { opacity: 0.45; cursor: not-allowed; filter: none; }
+  .io-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; flex-wrap: wrap; gap: 6px; }
+  .io-head label.block, .io-head h2.ch { margin: 0; }
+  .btns { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
+  .row:last-child { margin-bottom: 0; }
+  .row .label { font-size: 0.72rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em;
+    color: var(--muted); min-width: 104px; flex-shrink: 0; }
+  .row .inline-hint { color: var(--muted); font-size: 0.8rem; }
+  label.chk { font-size: 0.85rem; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+  input[type="checkbox"], input[type="radio"] { width: 15px; height: 15px; cursor: pointer; accent-color: var(--accent); }
+  select, input[type="number"], input[type="text"] { font: inherit; font-size: 0.85rem; padding: 4px 6px;
+    border: 1px solid var(--border); border-radius: 6px; background: #fff; color: var(--ink); }
+  input[type="number"] { width: 78px; }
+  input.mono { font-family: var(--mono); }
+  hr.sep { border: none; border-top: 1px solid var(--border); margin: 14px 0; }
+  .copied { color: var(--ok); font-size: 0.85rem; font-weight: 600; opacity: 0; transition: opacity 0.25s; }
+  .copied.show { opacity: 1; }
+  .msg { font-size: 0.85rem; padding: 8px 11px; border-radius: 7px; margin-bottom: 10px; }
+  .msg.warn { background: #fffbeb; color: var(--warn); border: 1px solid #fde68a; }
+  .msg.bad { background: #fef2f2; color: var(--bad); border: 1px solid #fecaca; }
+  .msg.ok { background: #f0fdf4; color: #15803d; border: 1px solid #bbf7d0; }
+  .msg.info { background: #eff6ff; color: var(--accent-deep); border: 1px solid #bfdbfe; }
+
+  /* ---- the map ---- */
+  .maphost { overflow-x: auto; background: #fff; border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; }
+  .map { font-family: var(--mono); font-size: 0.8rem; line-height: 1.45; white-space: pre; display: inline-block; min-width: 100%; }
+  .mblock { margin-bottom: 0.95em; }
+  .mrow { display: block; }
+  .gut { display: inline-block; color: var(--muted); }
+  .trk { display: inline-block; }
+  .mrow.nuc .trk { cursor: text; }
+  .mrow.ruler, .mrow.ruler .trk { color: var(--muted); }
+  .mrow.aa .gut { color: var(--accent); font-weight: 600; }
+  .mrow.aa.rev .gut { color: #7c3aed; }
+  /* what a drag selects: everything else is made unselectable so a copied run
+     is one clean track and never picks up a position number or a residue */
+  .map .gut { -webkit-user-select: none; user-select: none; }
+  .sel-nuc .mrow.aa, .sel-nuc .mrow.ruler, .sel-nuc .mrow.feat { -webkit-user-select: none; user-select: none; }
+  .sel-prot .mrow.nuc, .sel-prot .mrow.ruler, .sel-prot .mrow.feat { -webkit-user-select: none; user-select: none; }
+  .orf { background: var(--hl-orf); }
+  .feat { background: var(--hl-feat); box-shadow: inset 0 -2px 0 #f59e0b; }
+  .orf.feat { background: #eaf7dd; box-shadow: inset 0 -2px 0 #f59e0b; }
+  .orf.selr, .feat.selr, .orf.feat.selr { background: var(--hl-sel); }
+  .stopc { background: var(--hl-stop); color: var(--bad); font-weight: 600; }
+  .selr { background: var(--hl-sel); }
+  .startc { text-decoration: underline; font-weight: 600; }
+  .mrow.feat .trk { color: #92400e; }
+
+  /* ---- tables ---- */
+  table.t { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+  table.t th, table.t td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  table.t th { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); font-weight: 700; }
+  table.t td.m, table.t th.m { font-family: var(--mono); }
+  table.t tr.pick { cursor: pointer; }
+  table.t tr.pick:hover td { background: #f8fafc; }
+  table.t tr.active td { background: var(--accent-soft); }
+  table.t td .tag { display: inline-block; font-size: 0.72rem; background: var(--accent-soft); color: var(--accent-deep);
+    border-radius: 999px; padding: 1px 8px; margin: 1px 3px 1px 0; font-weight: 600; }
+  .tscroll { overflow-x: auto; }
+  .swatch { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 5px; vertical-align: baseline; border: 1px solid rgba(0,0,0,0.15); }
+  .pre { font-family: var(--mono); font-size: 0.8rem; white-space: pre-wrap; word-break: break-all;
+    background: #f8fafc; border: 1px solid var(--border); border-radius: 7px; padding: 9px 11px; margin: 0; }
+  .pre .chg { background: var(--hl-sel); font-weight: 600; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 900px) { .grid2 { grid-template-columns: 1fr; } }
+  .cols { display: flex; flex-wrap: wrap; gap: 14px; }
+  .cols .col { display: flex; flex-direction: column; gap: 4px; }
+  .cols .col label { font-size: 0.72rem; font-weight: 600; text-transform: uppercase;
+    letter-spacing: 0.05em; color: var(--muted); }
+  details.more { margin-top: 10px; }
+  details.more summary { cursor: pointer; font-size: 0.85rem; color: var(--accent); font-weight: 600; }
+  .refs { font-size: 0.82rem; }
+  .refs ol { padding-left: 22px; margin: 6px 0 14px; }
+  .refs li { margin-bottom: 5px; color: #334155; }
+  .refs a { color: var(--accent); }
+  .refs h3 { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin: 14px 0 4px; }
+  footer { margin-top: 44px; padding-top: 20px; border-top: 1px solid var(--border); color: var(--muted); font-size: 0.82rem; }
+  footer a { color: var(--muted); }
+  footer p { margin: 0 0 8px; }
+  .legend { font-size: 0.78rem; color: var(--muted); display: flex; flex-wrap: wrap; gap: 14px; margin-top: 10px; }
+  .legend span.k { display: inline-flex; align-items: center; gap: 5px; }
+  .legend i { display: inline-block; width: 11px; height: 11px; border-radius: 3px; border: 1px solid rgba(0,0,0,0.12); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <nav class="site-nav"><a href="/">yaronlab.tools</a><span class="sep">/</span><span>translate</span></nav>
+  <h1>Translate, ORF finder and mutagenesis</h1>
+  <div class="sub">Six-frame translation in any of the 25 NCBI genetic codes, laid out as a codon-aligned
+    nucleotide and protein map. Each track copies on its own, so the nucleotide sequence comes out clean
+    even while the residues are shown above it. Open reading frames are found and ranked, and the
+    affinity tags, epitopes, protease sites, linkers and fusion partners inside them are identified
+    automatically. Select a stretch of residues and the page will design the primers and the
+    thermocycler program to mutate, delete or insert there.</div>
+
+  <!-- ===================== INPUT ===================== -->
+  <div class="card">
+    <div class="io-head">
+      <label class="block" for="inp">Nucleotide sequence</label>
+      <div class="btns">
+        <button class="secondary small" id="bEx1">Example: tagged construct</button>
+        <button class="secondary small" id="bEx2">Example: raw read</button>
+        <button class="secondary small" id="bClear">Clear</button>
+      </div>
+    </div>
+    <textarea id="inp" spellcheck="false" placeholder="Paste DNA or RNA. Plain sequence, FASTA, or sequence with position numbers. U is read as T."></textarea>
+    <div class="stats" id="inStats"></div>
+    <div id="inMsg"></div>
+    <hr class="sep">
+    <div class="row">
+      <span class="label">Genetic code</span>
+      <select id="gcode"></select>
+      <label class="chk" id="recWrap" style="display:none"><span class="inline-hint">record</span>
+        <select id="recSel"></select></label>
+    </div>
+    <div id="gcNote"></div>
+  </div>
+
+  <!-- ===================== MAP ===================== -->
+  <div class="card">
+    <div class="io-head">
+      <h2 class="ch">Map</h2>
+      <div class="btns">
+        <button class="small" id="bCopyNuc">Copy nucleotides</button>
+        <button class="small secondary" id="bCopyProt">Copy protein</button>
+        <button class="small secondary" id="bCopyFastaN">FASTA (nt)</button>
+        <button class="small secondary" id="bCopyFastaP">FASTA (aa)</button>
+        <button class="small secondary" id="bDownload">Download</button>
+        <span class="copied" id="flash">copied</span>
+      </div>
+    </div>
+
+    <div class="row">
+      <span class="label">View</span>
+      <select id="view">
+        <option value="map">Nucleotides with residues (mapped)</option>
+        <option value="frames">Six frames, residues only</option>
+        <option value="nuc">Nucleotides only</option>
+      </select>
+      <select id="aamode">
+        <option value="1">One-letter residues</option>
+        <option value="3">Three-letter residues (Met, Ter)</option>
+      </select>
+      <span class="inline-hint">width</span>
+      <select id="width"><option>60</option><option selected>90</option><option>120</option><option>150</option></select>
+    </div>
+
+    <div class="row">
+      <span class="label">Frames</span>
+      <label class="chk"><input type="checkbox" class="fchk" data-f="+1" checked> +1</label>
+      <label class="chk"><input type="checkbox" class="fchk" data-f="+2" checked> +2</label>
+      <label class="chk"><input type="checkbox" class="fchk" data-f="+3" checked> +3</label>
+      <label class="chk"><input type="checkbox" class="fchk" data-f="-1"> &minus;1</label>
+      <label class="chk"><input type="checkbox" class="fchk" data-f="-2"> &minus;2</label>
+      <label class="chk"><input type="checkbox" class="fchk" data-f="-3"> &minus;3</label>
+      <button class="tiny" id="bAllFrames">all six</button>
+      <button class="tiny" id="bActiveFrame">active frame only</button>
+    </div>
+
+    <div class="row">
+      <span class="label">Show</span>
+      <label class="chk"><input type="checkbox" id="hlOrf" checked> highlight the active ORF</label>
+      <label class="chk"><input type="checkbox" id="hlFeat" checked> highlight features</label>
+      <label class="chk"><input type="checkbox" id="hlStop" checked> mark stops</label>
+      <label class="chk"><input type="checkbox" id="featRow" checked> feature labels under the map</label>
+    </div>
+
+    <div class="row">
+      <span class="label">Drag selects</span>
+      <label class="chk"><input type="radio" name="dragsel" value="nuc" checked> nucleotides only</label>
+      <label class="chk"><input type="radio" name="dragsel" value="prot"> residues only</label>
+      <label class="chk"><input type="radio" name="dragsel" value="all"> everything</label>
+      <span class="inline-hint">sets what a mouse drag and a keyboard copy pick up from the map</span>
+    </div>
+
+    <div id="selBar"></div>
+    <div class="maphost" id="maphost"><div class="map" id="map"></div></div>
+    <div class="legend">
+      <span class="k"><i style="background:var(--hl-orf)"></i> active ORF</span>
+      <span class="k"><i style="background:var(--hl-feat)"></i> identified feature</span>
+      <span class="k"><i style="background:var(--hl-sel)"></i> selection</span>
+      <span class="k"><i style="background:var(--hl-stop)"></i> stop codon</span>
+      <span class="k">drag across the nucleotide line to select; click a residue to select its codon</span>
+    </div>
+  </div>
+
+  <!-- ===================== ORFs ===================== -->
+  <div class="card">
+    <div class="io-head">
+      <h2 class="ch">Open reading frames</h2>
+      <div class="btns"><button class="small secondary" id="bCopyOrfs">Copy table</button>
+        <button class="small secondary" id="bOrfFasta">Protein FASTA of all</button></div>
+    </div>
+    <div class="row">
+      <span class="label">Start</span>
+      <select id="orfStart">
+        <option value="atg">ATG only</option>
+        <option value="table">any initiator of this genetic code</option>
+        <option value="any">stop to stop, no initiator needed</option>
+      </select>
+      <span class="inline-hint">at least</span><input type="number" id="orfMin" value="30" min="1"> <span class="inline-hint">residues</span>
+      <select id="orfStrand"><option value="both">both strands</option><option value="+">forward only</option><option value="-">reverse only</option></select>
+      <label class="chk"><input type="checkbox" id="orfNested"> include internal starts</label>
+      <label class="chk"><input type="checkbox" id="orfStop"> only if stop terminated</label>
+    </div>
+    <div id="orfOut"></div>
+  </div>
+
+  <!-- ===================== FEATURES ===================== -->
+  <div class="card">
+    <div class="io-head">
+      <h2 class="ch">Identified features</h2>
+      <div class="btns"><button class="small secondary" id="bCopyFeat">Copy table</button></div>
+    </div>
+    <div class="row">
+      <span class="label">Alignment</span>
+      <span class="inline-hint">report a large fusion partner at or above</span>
+      <input type="number" id="minIdent" value="60" min="20" max="100"> <span class="inline-hint">percent identity and</span>
+      <input type="number" id="minCov" value="50" min="10" max="100"> <span class="inline-hint">percent of its length</span>
+    </div>
+    <div id="featOut"></div>
+    <details class="more"><summary>Vector and regulatory landmarks in the nucleotide sequence</summary>
+      <div id="dnaOut"></div></details>
+  </div>
+
+  <!-- ===================== MUTAGENESIS ===================== -->
+  <div class="card">
+    <div class="io-head">
+      <h2 class="ch">Modify the selection</h2>
+      <div class="btns"><span class="copied" id="flash2">copied</span></div>
+    </div>
+    <div id="mutCtx"></div>
+    <div class="row">
+      <span class="label">Change</span>
+      <select id="mop">
+        <option value="sub">substitute the selected residues</option>
+        <option value="del">delete the selected residues</option>
+        <option value="insb">insert before the selection</option>
+        <option value="insa">insert after the selection</option>
+      </select>
+      <span class="inline-hint" id="mopHint">new residues</span>
+      <input type="text" id="mnew" class="mono" size="20" placeholder="e.g. AA or HHHHHH">
+      <button class="small" id="bDesign">Design primers</button>
+    </div>
+    <div class="row">
+      <span class="label">Method</span>
+      <select id="kit"></select>
+      <span class="inline-hint">template</span><input type="number" id="kb" value="5" min="0.1" step="0.1"> <span class="inline-hint">kb</span>
+      <select id="host"><option value="human">human codon usage</option><option value="ecoli">E. coli codon usage</option></select>
+    </div>
+    <div class="row">
+      <span class="label">Primer Tm</span>
+      <span class="inline-hint">target</span><input type="number" id="tmT" value="60" step="0.5"> <span class="inline-hint">C</span>
+      <span class="inline-hint">oligo</span><input type="number" id="oligo" value="500" step="25"> <span class="inline-hint">nM</span>
+      <span class="inline-hint">Na+</span><input type="number" id="na" value="50" step="5"> <span class="inline-hint">mM</span>
+      <span class="inline-hint">Mg2+</span><input type="number" id="mg" value="0" step="0.5"> <span class="inline-hint">mM</span>
+      <select id="saltm"><option value="santalucia">SantaLucia 1998 salt</option><option value="owczarzy">Owczarzy 2004 (IDT)</option></select>
+    </div>
+    <div id="mutOut"></div>
+  </div>
+  <!-- ===================== REFERENCES ===================== -->
+  <div class="card refs" id="refCard">
+    <h2 class="ch">References and data sources</h2>
+    <p class="hint" style="margin-top:0">Papers for the methods and for every tag, partner and signal the
+      page can identify. A construct's own feature table links only the entries it used.</p>
+    <div id="refOut"></div>
+  </div>
+
+  <footer>
+    <p>Translation is checked against Biopython's implementation of the NCBI codon tables across all
+      25 codes and all six frames. Melting temperatures use the nearest-neighbor model shared with
+      <a href="/mutate/">/mutate</a> and <a href="/scan/">/scan</a>, so a primer designed here matches one
+      designed there. Thermocycler parameters are the manufacturer's own, cited above.</p>
+    <p>Feature identification is sequence matching, not annotation transfer: a short tag is reported when
+      it is present exactly, and a large partner when local alignment passes the identity and coverage
+      you set. Check any construct against your own plasmid map before ordering, and confirm primer and
+      cycling choices against the kit insert you are using.</p>
+    <p><a href="/">yaronlab.tools</a> &middot; built and maintained by the Yaron lab</p>
+  </footer>
+</div>
+
+<script>
+var BIO = (function(){
+  // genetic code (standard)
+  var AAs='FFLLSSSSYY**CC*WLLLLPPPPHHQQRRRRIIIMTTTTNNKKSSRRVVVVAAAADDEEGGGG';
+  var B1='TTTTTTTTTTTTTTTTCCCCCCCCCCCCCCCCAAAAAAAAAAAAAAAAGGGGGGGGGGGGGGGG';
+  var B2='TTTTCCCCAAAAGGGGTTTTCCCCAAAAGGGGTTTTCCCCAAAAGGGGTTTTCCCCAAAAGGGG';
+  var B3='TCAGTCAGTCAGTCAGTCAGTCAGTCAGTCAGTCAGTCAGTCAGTCAGTCAGTCAGTCAGTCAG';
+  var CODE={};
+  for(var i=0;i<64;i++) CODE[B1[i]+B2[i]+B3[i]]=AAs[i];
+  var CODON_USAGE={"human":{"AAA":["K",0.628,0.3858,31.41],"AAC":["N",1.0,0.5929,21.85],"AAG":["K",1.0,0.6142,50.02],"AAT":["N",0.6866,0.4071,15.0],"ACA":["T",0.5199,0.2045,12.28],"ACC":["T",1.0,0.3934,23.63],"ACG":["T",0.1615,0.0635,3.82],"ACT":["T",0.8606,0.3386,20.33],"AGA":["R",0.7198,0.1767,8.73],"AGC":["S",0.5775,0.1636,10.72],"AGG":["R",0.5905,0.145,7.16],"AGT":["S",0.4451,0.1261,8.26],"ATA":["I",0.1227,0.0663,3.55],"ATC":["I",1.0,0.54,28.96],"ATG":["M",1.0,1.0,23.73],"ATT":["I",0.7292,0.3938,21.12],"CAA":["Q",0.3271,0.2465,9.1],"CAC":["H",1.0,0.5572,9.93],"CAG":["Q",1.0,0.7535,27.81],"CAT":["H",0.7947,0.4428,7.89],"CCA":["P",0.8729,0.301,18.66],"CCC":["P",1.0,0.3449,21.38],"CCG":["P",0.11,0.0379,2.35],"CCT":["P",0.9169,0.3162,19.6],"CGA":["R",0.4655,0.1143,5.65],"CGC":["R",1.0,0.2455,12.13],"CGG":["R",0.5172,0.127,6.27],"CGT":["R",0.7802,0.1915,9.46],"CTA":["L",0.1452,0.0585,4.7],"CTC":["L",0.4565,0.184,14.79],"CTG":["L",1.0,0.4031,32.41],"CTT":["L",0.3839,0.1547,12.44],"GAA":["E",0.7018,0.4124,30.27],"GAC":["D",1.0,0.5,28.64],"GAG":["E",1.0,0.5876,43.12],"GAT":["D",1.0,0.5,28.64],"GCA":["A",0.4859,0.1916,15.26],"GCC":["A",0.9068,0.3576,28.49],"GCG":["A",0.1431,0.0564,4.5],"GCT":["A",1.0,0.3944,31.41],"GGA":["G",0.7297,0.2298,17.35],"GGC":["G",1.0,0.3149,23.78],"GGG":["G",0.5736,0.1806,13.64],"GGT":["G",0.8725,0.2747,20.75],"GTA":["V",0.2482,0.1076,7.37],"GTC":["V",0.5299,0.2296,15.73],"GTG":["V",1.0,0.4333,29.69],"GTT":["V",0.5299,0.2296,15.73],"TAC":["Y",1.0,0.5521,14.11],"TAT":["Y",0.8111,0.4479,11.45],"TCA":["S",0.4254,0.1205,7.89],"TCC":["S",0.938,0.2658,17.41],"TCG":["S",0.1437,0.0407,2.67],"TCT":["S",1.0,0.2833,18.56],"TGC":["C",1.0,0.5475,6.32],"TGG":["W",1.0,1.0,7.63],"TGT":["C",0.8264,0.4525,5.23],"TTA":["L",0.1323,0.0533,4.29],"TTC":["F",1.0,0.5142,17.04],"TTG":["L",0.3629,0.1463,11.76],"TTT":["F",0.9448,0.4858,16.1]},"ecoli":{"AAA":["K",1.0,0.7751,57.5],"AAC":["N",1.0,0.8886,33.33],"AAG":["K",0.2901,0.2249,16.68],"AAT":["N",0.1254,0.1114,4.18],"ACA":["T",0.065,0.0331,1.77],"ACC":["T",1.0,0.5095,27.23],"ACG":["T",0.1342,0.0684,3.65],"ACT":["T",0.7635,0.389,20.79],"AGA":["R",0.0071,0.005,0.3],"AGC":["S",0.5438,0.215,10.28],"AGG":["R",0.0,0.0,0.0],"AGT":["S",0.0717,0.0283,1.36],"ATA":["I",0.0039,0.003,0.19],"ATC":["I",1.0,0.7809,48.31],"ATG":["M",1.0,1.0,25.46],"ATT":["I",0.2767,0.2161,13.37],"CAA":["Q",0.1855,0.1564,5.57],"CAC":["H",1.0,0.7872,13.93],"CAG":["Q",1.0,0.8436,30.05],"CAT":["H",0.2703,0.2128,3.77],"CCA":["P",0.1709,0.1275,4.52],"CCC":["P",0.0128,0.0096,0.34],"CCG":["P",1.0,0.746,26.43],"CCT":["P",0.1567,0.1169,4.14],"CGA":["R",0.008,0.0056,0.34],"CGC":["R",0.4219,0.2927,17.81],"CGG":["R",0.0045,0.0031,0.19],"CGT":["R",1.0,0.6937,42.21],"CTA":["L",0.0035,0.003,0.23],"CTC":["L",0.0701,0.0591,4.52],"CTG":["L",1.0,0.8425,64.47],"CTT":["L",0.0514,0.0433,3.31],"GAA":["E",1.0,0.7878,61.38],"GAC":["D",1.0,0.6289,35.36],"GAG":["E",0.2693,0.2122,16.53],"GAT":["D",0.59,0.3711,20.86],"GCA":["A",0.6763,0.2644,27.23],"GCC":["A",0.2554,0.0998,10.28],"GCG":["A",0.6268,0.245,25.23],"GCT":["A",1.0,0.3909,40.25],"GGA":["G",0.0153,0.0089,0.75],"GGC":["G",0.6799,0.395,33.51],"GGG":["G",0.026,0.0151,1.28],"GGT":["G",1.0,0.581,49.29],"GTA":["V",0.4913,0.2422,21.24],"GTC":["V",0.1707,0.0842,7.38],"GTG":["V",0.3667,0.1808,15.85],"GTT":["V",1.0,0.4929,43.23],"TAC":["Y",1.0,0.7295,16.76],"TAT":["Y",0.3708,0.2705,6.21],"TCA":["S",0.0817,0.0323,1.54],"TCC":["S",0.745,0.2945,14.08],"TCG":["S",0.0876,0.0346,1.66],"TCT":["S",1.0,0.3953,18.9],"TGC":["C",1.0,0.5975,3.58],"TGG":["W",1.0,1.0,5.12],"TGT":["C",0.6737,0.4025,2.41],"TTA":["L",0.0263,0.0221,1.69],"TTC":["F",1.0,0.7831,23.38],"TTG":["L",0.0356,0.03,2.3],"TTT":["F",0.277,0.2169,6.48]}};
+
+  var IUPAC={A:'A',C:'C',G:'G',T:'T',R:'AG',Y:'CT',S:'CG',W:'AT',K:'GT',M:'AC',
+             B:'CGT',D:'AGT',H:'ACT',V:'ACG',N:'ACGT'};
+  // reverse map: sorted bases -> IUPAC letter
+  var BASES2IUPAC={}; for(var k in IUPAC){ BASES2IUPAC[IUPAC[k].split('').sort().join('')]=k; }
+  var IUPAC_CODES=Object.keys(IUPAC);
+
+  function cleanSeq(s){ return (s||'').split(/\r?\n/).filter(function(l){return !l.trim().startsWith('>');}).join('').replace(/[\s\d]/g,'').toUpperCase(); }
+  function revcomp(s){ var m={A:'T',T:'A',G:'C',C:'G',N:'N',R:'Y',Y:'R',S:'S',W:'W',K:'M',M:'K',B:'V',V:'B',D:'H',H:'D',U:'A'};
+    return s.split('').reverse().map(function(c){return m[c]||'N';}).join(''); }
+  function gc(s){ var g=(s.match(/[GCSgcs]/g)||[]).length; return s.length? 100*g/s.length : 0; }
+  function aaOf(c){ return CODE[c]!==undefined?CODE[c]:'X'; }
+  function translate(dna){ var p=''; for(var i=0;i+2<dna.length;i+=3) p+=aaOf(dna.substr(i,3)); return p; }
+  function isDNA(s){ if(!s.length) return false; var n=(s.match(/[ACGTUNRYSWKMBDHV]/g)||[]).length; return n/s.length>0.9; }
+
+  // codon usage helpers
+  function synFor(host, aa){ var t=CODON_USAGE[host], out=[]; for(var c in t) if(t[c][0]===aa) out.push(c);
+    out.sort(function(a,b){return t[b][1]-t[a][1];}); return out; }
+  function bestCodon(host, aa){ var s=synFor(host,aa); return s.length?s[0]:null; }
+
+  // IUPAC degenerate codon -> {aas:[], hasStop, codons:[]}
+  function expandDegenerate(deg){
+    deg=deg.toUpperCase();
+    if(deg.length!==3) return null;
+    var p0=IUPAC[deg[0]], p1=IUPAC[deg[1]], p2=IUPAC[deg[2]];
+    if(!p0||!p1||!p2) return null;
+    var codons=[], aaset={}, hasStop=false;
+    for(var a=0;a<p0.length;a++)for(var b=0;b<p1.length;b++)for(var c=0;c<p2.length;c++){
+      var cod=p0[a]+p1[b]+p2[c]; codons.push(cod);
+      var aa=CODE[cod]; if(aa==='*') hasStop=true; else aaset[aa]=1;
+    }
+    return {aas:Object.keys(aaset).sort(), hasStop:hasStop, codons:codons};
+  }
+  function basesToIUPAC(bases){ var u={}; bases.split('').forEach(function(x){u[x]=1;});
+    return BASES2IUPAC[Object.keys(u).sort().join('')]||null; }
+
+  /* degenerate-codon solver.
+     target = array of amino-acid letters that MUST be encoded.
+     opts.avoidStop (default true): penalise codons that include a stop.
+     Returns ranked list of {codon, aas, hasStop, off (extra aa count), size (#codons),
+       missing (targets not covered)} limited to full-coverage hits, best first. */
+  function solveDegenerate(target, opts){
+    opts=opts||{}; var avoidStop=opts.avoidStop!==false;
+    var want={}; target.forEach(function(a){want[a]=1;});
+    var wantKeys=Object.keys(want);
+    var results=[];
+    for(var i=0;i<IUPAC_CODES.length;i++)for(var j=0;j<IUPAC_CODES.length;j++)for(var k=0;k<IUPAC_CODES.length;k++){
+      var deg=IUPAC_CODES[i]+IUPAC_CODES[j]+IUPAC_CODES[k];
+      var e=expandDegenerate(deg);
+      var covered=wantKeys.every(function(a){return e.aas.indexOf(a)>=0;});
+      if(!covered) continue;
+      var off=e.aas.filter(function(a){return !want[a];}).length;
+      results.push({codon:deg, aas:e.aas, hasStop:e.hasStop, off:off, size:e.codons.length});
+    }
+    results.sort(function(a,b){
+      if(avoidStop && a.hasStop!==b.hasStop) return a.hasStop?1:-1;
+      if(a.off!==b.off) return a.off-b.off;
+      if(a.size!==b.size) return a.size-b.size;      // fewer codons = less redundancy
+      return a.codon.localeCompare(b.codon);
+    });
+    return results;
+  }
+
+  /* nearest-neighbor Tm (SantaLucia 1998 unified), salt-corrected.
+     seq = DNA; opts: {primer_nM (default 500), Na_mM (default 50), Mg_mM (default 0)} */
+  var NN_H={AA:-7.9,AT:-7.2,TA:-7.2,CA:-8.5,GT:-8.4,CT:-7.8,GA:-8.2,CG:-10.6,GC:-9.8,GG:-8.0,
+            TT:-7.9,TG:-8.5,AC:-8.4,AG:-7.8,TC:-8.2,CC:-8.0};
+  var NN_S={AA:-22.2,AT:-20.4,TA:-21.3,CA:-22.7,GT:-22.4,CT:-21.0,GA:-22.2,CG:-27.2,GC:-24.4,GG:-19.9,
+            TT:-22.2,TG:-22.7,AC:-22.4,AG:-21.0,TC:-22.2,CC:-19.9};
+  function tm(seq, opts){
+    // SantaLucia (1998) nearest-neighbor, salt-corrected. Primer-in-excess convention
+    // (matches IDT, NEB, Primer3, Biopython Tm_NN). opts: primer_nM (500), Na_mM (50), Mg_mM (0).
+    opts=opts||{}; seq=seq.toUpperCase().replace(/[^ACGT]/g,'');
+    if(seq.length<2) return null;
+    var primer=(opts.primer_nM||500)*1e-9;
+    var dH=0,dS=0;
+    dH+= (seq[0]==='G'||seq[0]==='C')?0.1:2.3;  dS+= (seq[0]==='G'||seq[0]==='C')?-2.8:4.1;
+    dH+= (seq[seq.length-1]==='G'||seq[seq.length-1]==='C')?0.1:2.3;
+    dS+= (seq[seq.length-1]==='G'||seq[seq.length-1]==='C')?-2.8:4.1;
+    for(var i=0;i<seq.length-1;i++){ var d=seq.substr(i,2); dH+=NN_H[d]; dS+=NN_S[d]; }
+    var naEqM=((opts.Na_mM==null?50:opts.Na_mM) + 120*Math.sqrt(Math.max(opts.Mg_mM||0,0)))/1000;
+    if(naEqM<=0) naEqM=0.05;
+    var R=1.987;
+    if((opts.salt||'santalucia')==='owczarzy'){
+      var tm1=(dH*1000)/(dS + R*Math.log(primer));
+      var fGC=(seq.match(/[GC]/g)||[]).length/seq.length, ln=Math.log(naEqM);
+      var inv=1/tm1 + (4.29*fGC-3.95)*1e-5*ln + 9.40e-6*ln*ln;
+      return 1/inv - 273.15;
+    }
+    dS += 0.368*(seq.length-1)*Math.log(naEqM);
+    var tmK=(dH*1000)/(dS + R*Math.log(primer));
+    return tmK-273.15;
+  }
+
+
+  /* design site-directed mutagenesis primers. The region [i0,i1) of dna is replaced by `ins`
+     (ins='' => deletion; i0==i1 => insertion). style 'quikchange' (overlapping, mutation centred)
+     or 'partial' (back-to-back, NEBaseChanger-style). opts: {style, tm (target, default 60),
+     minFlank (10), maxFlank (45), primer_nM, Na_mM, Mg_mM} */
+  function designSDM(dna, i0, i1, ins, opts){
+    opts=opts||{}; var style=opts.style||'partial';
+    var tmT=opts.tm||60, minF=opts.minFlank||10, maxF=opts.maxFlank||45;
+    var left=dna.slice(0,i0), right=dna.slice(i1);
+    function growTm(frag, fromLeft){ // extend a flank until Tm>=target
+      for(var L=minF; L<=maxF; L++){ var s=fromLeft?frag.slice(0,L):frag.slice(-L);
+        if(s.length<L) return s; if(tm(s,opts)>=tmT) return s; }
+      return fromLeft?frag.slice(0,maxF):frag.slice(-maxF);
+    }
+    if(style==='quikchange'){
+      var fl=minF, fwd=null;
+      for(fl=minF; fl<=maxF; fl++){
+        var lf=left.slice(-fl), rf=right.slice(0,fl);
+        fwd=lf+ins+rf;
+        if(tm(fwd,opts)>=tmT) break;
+      }
+      return {style:'quikchange', fwd:fwd, rev:revcomp(fwd), tmFwd:tm(fwd,opts), tmRev:tm(fwd,opts),
+              lenFwd:fwd.length, lenRev:fwd.length, change:ins};
+    } else {
+      var rAnneal=growTm(right,true), lAnneal=growTm(left,false);
+      var fwd2=ins+rAnneal;                 // mutation at 5' of forward primer
+      var rev2=revcomp(lAnneal);            // reverse primer anneals upstream, back-to-back
+      return {style:'partial', fwd:fwd2, rev:rev2, tmFwd:tm(rAnneal,opts), tmRev:tm(lAnneal,opts),
+              lenFwd:fwd2.length, lenRev:rev2.length, change:ins, annealFwd:rAnneal, annealRev:lAnneal};
+    }
+  }
+  /* library size for a set of degenerate codons (product of codon counts) and protein diversity */
+  function libSize(degCodons){
+    var dna=1, prot=1, anyStop=false;
+    degCodons.forEach(function(d){ var e=expandDegenerate(d); dna*=e.codons.length; prot*=e.aas.length; if(e.hasStop) anyStop=true; });
+    return {dna:dna, protein:prot, hasStop:anyStop};
+  }
+
+  return {CODE:CODE, designSDM:designSDM, libSize:libSize, CODON_USAGE:CODON_USAGE, IUPAC:IUPAC, cleanSeq:cleanSeq, revcomp:revcomp,
+          gc:gc, aaOf:aaOf, translate:translate, isDNA:isDNA, synFor:synFor, bestCodon:bestCodon,
+          expandDegenerate:expandDegenerate, basesToIUPAC:basesToIUPAC, solveDegenerate:solveDegenerate, tm:tm};
+})();
+</script>
+<script>
+/* Data constants assembled from the sources listed in the page's References
+   section. Codon tables and BLOSUM62 come from Biopython's mirrors of the NCBI
+   and NCBI-BLAST data; part sequences are the set already verified for
+   /construct against FPbase and UniProt; residue masses are average masses. */
+var GCODES = {"codonOrder":"TTTTTCTTATTGTCTTCCTCATCGTATTACTAATAGTGTTGCTGATGGCTTCTCCTACTGCCTCCCCCACCGCATCACCAACAGCGTCGCCGACGGATTATCATAATGACTACCACAACGAATAACAAAAAGAGTAGCAGAAGGGTTGTCGTAGTGGCTGCCGCAGCGGATGACGAAGAGGGTGGCGGAGGG","tables":{"1":{"id":1,"name":"Standard","starts":["ATG","CTG","TTG"],"stops":["TAA","TAG","TGA"],"dual":{},"code":"FFLLSSSSYY**CC*WLLLLPPPPHHQQRRRRIIIMTTTTNNKKSSRRVVVVAAAADDEEGGGG"},"2":{"id":2,"name":"Vertebrate Mitochondrial","starts":["ATA","ATC","ATG","ATT","GTG"],"stops":["AGA","AGG","TAA","TAG"],"dual":{},"code":"FFLLSSSSYY**CCWWLLLLPPPPHHQQRRRRIIMMTTTTNNKKSS**VVVVAAAADDEEGGGG"},"3":{"id":3,"name":"Yeast Mitochondrial","starts":["ATA","ATG","GTG"],"stops":["TAA","TAG"],"dual":{},"code":"FFLLSSSSYY**CCWWTTTTPPPPHHQQRRRRIIMMTTTTNNKKSSRRVVVVAAAADDEEGGGG"},"4":{"id":4,"name":"Mold Mitochondrial","starts":["ATA","ATC","ATG","ATT","CTG","GTG","TTA","TTG"],"stops":["TAA","TAG"],"dual":{},"code":"FFLLSSSSYY**CCWWLLLLPPPPHHQQRRRRIIIMTTTTNNKKSSRRVVVVAAAADDEEGGGG"},"5":{"id":5,"name":"Invertebrate Mitochondrial","starts":["ATA","ATC","ATG","ATT","GTG","TTG"],"stops":["TAA","TAG"],"dual":{},"code":"FFLLSSSSYY**CCWWLLLLPPPPHHQQRRRRIIMMTTTTNNKKSSSSVVVVAAAADDEEGGGG"},"6":{"id":6,"name":"Ciliate Nuclear","starts":["ATG"],"stops":["TGA"],"dual":{},"code":"FFLLSSSSYYQQCC*WLLLLPPPPHHQQRRRRIIIMTTTTNNKKSSRRVVVVAAAADDEEGGGG"},"9":{"id":9,"name":"Echinoderm Mitochondrial","starts":["ATG","GTG"],"stops":["TAA","TAG"],"dual":{},"code":"FFLLSSSSYY**CCWWLLLLPPPPHHQQRRRRIIIMTTTTNNNKSSSSVVVVAAAADDEEGGGG"},"10":{"id":10,"name":"Euplotid Nuclear","starts":["ATG"],"stops":["TAA","TAG"],"dual":{},"code":"FFLLSSSSYY**CCCWLLLLPPPPHHQQRRRRIIIMTTTTNNKKSSRRVVVVAAAADDEEGGGG"},"11":{"id":11,"name":"Bacterial","starts":["ATA","ATC","ATG","ATT","CTG","GTG","TTG"],"stops":["TAA","TAG","TGA"],"dual":{},"code":"FFLLSSSSYY**CC*WLLLLPPPPHHQQRRRRIIIMTTTTNNKKSSRRVVVVAAAADDEEGGGG"},"12":{"id":12,"name":"Alternative Yeast Nuclear","starts":["ATG","CTG"],"stops":["TAA","TAG","TGA"],"dual":{},"code":"FFLLSSSSYY**CC*WLLLSPPPPHHQQRRRRIIIMTTTTNNKKSSRRVVVVAAAADDEEGGGG"},"13":{"id":13,"name":"Ascidian Mitochondrial","starts":["ATA","ATG","GTG","TTG"],"stops":["TAA","TAG"],"dual":{},"code":"FFLLSSSSYY**CCWWLLLLPPPPHHQQRRRRIIMMTTTTNNKKSSGGVVVVAAAADDEEGGGG"},"14":{"id":14,"name":"Alternative Flatworm Mitochondrial","starts":["ATG"],"stops":["TAG"],"dual":{},"code":"FFLLSSSSYYY*CCWWLLLLPPPPHHQQRRRRIIIMTTTTNNNKSSSSVVVVAAAADDEEGGGG"},"16":{"id":16,"name":"Chlorophycean Mitochondrial","starts":["ATG"],"stops":["TAA","TGA"],"dual":{},"code":"FFLLSSSSYY*LCC*WLLLLPPPPHHQQRRRRIIIMTTTTNNKKSSRRVVVVAAAADDEEGGGG"},"21":{"id":21,"name":"Trematode Mitochondrial","starts":["ATG","GTG"],"stops":["TAA","TAG"],"dual":{},"code":"FFLLSSSSYY**CCWWLLLLPPPPHHQQRRRRIIMMTTTTNNNKSSSSVVVVAAAADDEEGGGG"},"22":{"id":22,"name":"Scenedesmus obliquus Mitochondrial","starts":["ATG"],"stops":["TAA","TCA","TGA"],"dual":{},"code":"FFLLSS*SYY*LCC*WLLLLPPPPHHQQRRRRIIIMTTTTNNKKSSRRVVVVAAAADDEEGGGG"},"23":{"id":23,"name":"Thraustochytrium Mitochondrial","starts":["ATG","ATT","GTG"],"stops":["TAA","TAG","TGA","TTA"],"dual":{},"code":"FF*LSSSSYY**CC*WLLLLPPPPHHQQRRRRIIIMTTTTNNKKSSRRVVVVAAAADDEEGGGG"},"24":{"id":24,"name":"Pterobranchia Mitochondrial","starts":["ATG","CTG","GTG","TTG"],"stops":["TAA","TAG"],"dual":{},"code":"FFLLSSSSYY**CCWWLLLLPPPPHHQQRRRRIIIMTTTTNNKKSSSKVVVVAAAADDEEGGGG"},"25":{"id":25,"name":"Candidate Division SR1","starts":["ATG","GTG","TTG"],"stops":["TAA","TAG"],"dual":{},"code":"FFLLSSSSYY**CCGWLLLLPPPPHHQQRRRRIIIMTTTTNNKKSSRRVVVVAAAADDEEGGGG"},"26":{"id":26,"name":"Pachysolen tannophilus Nuclear","starts":["ATG","CTG"],"stops":["TAA","TAG","TGA"],"dual":{},"code":"FFLLSSSSYY**CC*WLLLAPPPPHHQQRRRRIIIMTTTTNNKKSSRRVVVVAAAADDEEGGGG"},"27":{"id":27,"name":"Karyorelict Nuclear","starts":["ATG"],"stops":[],"dual":{"TGA":"W"},"code":"FFLLSSSSYYQQCCWWLLLLPPPPHHQQRRRRIIIMTTTTNNKKSSRRVVVVAAAADDEEGGGG"},"28":{"id":28,"name":"Condylostoma Nuclear","starts":["ATG"],"stops":[],"dual":{"TAA":"Q","TAG":"Q","TGA":"W"},"code":"FFLLSSSSYYQQCCWWLLLLPPPPHHQQRRRRIIIMTTTTNNKKSSRRVVVVAAAADDEEGGGG"},"29":{"id":29,"name":"Mesodinium Nuclear","starts":["ATG"],"stops":["TGA"],"dual":{},"code":"FFLLSSSSYYYYCC*WLLLLPPPPHHQQRRRRIIIMTTTTNNKKSSRRVVVVAAAADDEEGGGG"},"30":{"id":30,"name":"Peritrich Nuclear","starts":["ATG"],"stops":["TGA"],"dual":{},"code":"FFLLSSSSYYEECC*WLLLLPPPPHHQQRRRRIIIMTTTTNNKKSSRRVVVVAAAADDEEGGGG"},"31":{"id":31,"name":"Blastocrithidia Nuclear","starts":["ATG"],"stops":[],"dual":{"TAA":"E","TAG":"E"},"code":"FFLLSSSSYYEECCWWLLLLPPPPHHQQRRRRIIIMTTTTNNKKSSRRVVVVAAAADDEEGGGG"},"33":{"id":33,"name":"Cephalodiscidae Mitochondrial","starts":["ATG","CTG","GTG","TTG"],"stops":["TAG"],"dual":{},"code":"FFLLSSSSYYY*CCWWLLLLPPPPHHQQRRRRIIIMTTTTNNKKSSSKVVVVAAAADDEEGGGG"}}};
+var BLOSUM = {"letters":"ARNDCQEGHILKMFPSTWYVBZX*","matrix":{"AA":4,"AR":-1,"AN":-2,"AD":-2,"AC":0,"AQ":-1,"AE":-1,"AG":0,"AH":-2,"AI":-1,"AL":-1,"AK":-1,"AM":-1,"AF":-2,"AP":-1,"AS":1,"AT":0,"AW":-3,"AY":-2,"AV":0,"AB":-2,"AZ":-1,"AX":0,"A*":-4,"RA":-1,"RR":5,"RN":0,"RD":-2,"RC":-3,"RQ":1,"RE":0,"RG":-2,"RH":0,"RI":-3,"RL":-2,"RK":2,"RM":-1,"RF":-3,"RP":-2,"RS":-1,"RT":-1,"RW":-3,"RY":-2,"RV":-3,"RB":-1,"RZ":0,"RX":-1,"R*":-4,"NA":-2,"NR":0,"NN":6,"ND":1,"NC":-3,"NQ":0,"NE":0,"NG":0,"NH":1,"NI":-3,"NL":-3,"NK":0,"NM":-2,"NF":-3,"NP":-2,"NS":1,"NT":0,"NW":-4,"NY":-2,"NV":-3,"NB":3,"NZ":0,"NX":-1,"N*":-4,"DA":-2,"DR":-2,"DN":1,"DD":6,"DC":-3,"DQ":0,"DE":2,"DG":-1,"DH":-1,"DI":-3,"DL":-4,"DK":-1,"DM":-3,"DF":-3,"DP":-1,"DS":0,"DT":-1,"DW":-4,"DY":-3,"DV":-3,"DB":4,"DZ":1,"DX":-1,"D*":-4,"CA":0,"CR":-3,"CN":-3,"CD":-3,"CC":9,"CQ":-3,"CE":-4,"CG":-3,"CH":-3,"CI":-1,"CL":-1,"CK":-3,"CM":-1,"CF":-2,"CP":-3,"CS":-1,"CT":-1,"CW":-2,"CY":-2,"CV":-1,"CB":-3,"CZ":-3,"CX":-2,"C*":-4,"QA":-1,"QR":1,"QN":0,"QD":0,"QC":-3,"QQ":5,"QE":2,"QG":-2,"QH":0,"QI":-3,"QL":-2,"QK":1,"QM":0,"QF":-3,"QP":-1,"QS":0,"QT":-1,"QW":-2,"QY":-1,"QV":-2,"QB":0,"QZ":3,"QX":-1,"Q*":-4,"EA":-1,"ER":0,"EN":0,"ED":2,"EC":-4,"EQ":2,"EE":5,"EG":-2,"EH":0,"EI":-3,"EL":-3,"EK":1,"EM":-2,"EF":-3,"EP":-1,"ES":0,"ET":-1,"EW":-3,"EY":-2,"EV":-2,"EB":1,"EZ":4,"EX":-1,"E*":-4,"GA":0,"GR":-2,"GN":0,"GD":-1,"GC":-3,"GQ":-2,"GE":-2,"GG":6,"GH":-2,"GI":-4,"GL":-4,"GK":-2,"GM":-3,"GF":-3,"GP":-2,"GS":0,"GT":-2,"GW":-2,"GY":-3,"GV":-3,"GB":-1,"GZ":-2,"GX":-1,"G*":-4,"HA":-2,"HR":0,"HN":1,"HD":-1,"HC":-3,"HQ":0,"HE":0,"HG":-2,"HH":8,"HI":-3,"HL":-3,"HK":-1,"HM":-2,"HF":-1,"HP":-2,"HS":-1,"HT":-2,"HW":-2,"HY":2,"HV":-3,"HB":0,"HZ":0,"HX":-1,"H*":-4,"IA":-1,"IR":-3,"IN":-3,"ID":-3,"IC":-1,"IQ":-3,"IE":-3,"IG":-4,"IH":-3,"II":4,"IL":2,"IK":-3,"IM":1,"IF":0,"IP":-3,"IS":-2,"IT":-1,"IW":-3,"IY":-1,"IV":3,"IB":-3,"IZ":-3,"IX":-1,"I*":-4,"LA":-1,"LR":-2,"LN":-3,"LD":-4,"LC":-1,"LQ":-2,"LE":-3,"LG":-4,"LH":-3,"LI":2,"LL":4,"LK":-2,"LM":2,"LF":0,"LP":-3,"LS":-2,"LT":-1,"LW":-2,"LY":-1,"LV":1,"LB":-4,"LZ":-3,"LX":-1,"L*":-4,"KA":-1,"KR":2,"KN":0,"KD":-1,"KC":-3,"KQ":1,"KE":1,"KG":-2,"KH":-1,"KI":-3,"KL":-2,"KK":5,"KM":-1,"KF":-3,"KP":-1,"KS":0,"KT":-1,"KW":-3,"KY":-2,"KV":-2,"KB":0,"KZ":1,"KX":-1,"K*":-4,"MA":-1,"MR":-1,"MN":-2,"MD":-3,"MC":-1,"MQ":0,"ME":-2,"MG":-3,"MH":-2,"MI":1,"ML":2,"MK":-1,"MM":5,"MF":0,"MP":-2,"MS":-1,"MT":-1,"MW":-1,"MY":-1,"MV":1,"MB":-3,"MZ":-1,"MX":-1,"M*":-4,"FA":-2,"FR":-3,"FN":-3,"FD":-3,"FC":-2,"FQ":-3,"FE":-3,"FG":-3,"FH":-1,"FI":0,"FL":0,"FK":-3,"FM":0,"FF":6,"FP":-4,"FS":-2,"FT":-2,"FW":1,"FY":3,"FV":-1,"FB":-3,"FZ":-3,"FX":-1,"F*":-4,"PA":-1,"PR":-2,"PN":-2,"PD":-1,"PC":-3,"PQ":-1,"PE":-1,"PG":-2,"PH":-2,"PI":-3,"PL":-3,"PK":-1,"PM":-2,"PF":-4,"PP":7,"PS":-1,"PT":-1,"PW":-4,"PY":-3,"PV":-2,"PB":-2,"PZ":-1,"PX":-2,"P*":-4,"SA":1,"SR":-1,"SN":1,"SD":0,"SC":-1,"SQ":0,"SE":0,"SG":0,"SH":-1,"SI":-2,"SL":-2,"SK":0,"SM":-1,"SF":-2,"SP":-1,"SS":4,"ST":1,"SW":-3,"SY":-2,"SV":-2,"SB":0,"SZ":0,"SX":0,"S*":-4,"TA":0,"TR":-1,"TN":0,"TD":-1,"TC":-1,"TQ":-1,"TE":-1,"TG":-2,"TH":-2,"TI":-1,"TL":-1,"TK":-1,"TM":-1,"TF":-2,"TP":-1,"TS":1,"TT":5,"TW":-2,"TY":-2,"TV":0,"TB":-1,"TZ":-1,"TX":0,"T*":-4,"WA":-3,"WR":-3,"WN":-4,"WD":-4,"WC":-2,"WQ":-2,"WE":-3,"WG":-2,"WH":-2,"WI":-3,"WL":-2,"WK":-3,"WM":-1,"WF":1,"WP":-4,"WS":-3,"WT":-2,"WW":11,"WY":2,"WV":-3,"WB":-4,"WZ":-3,"WX":-2,"W*":-4,"YA":-2,"YR":-2,"YN":-2,"YD":-3,"YC":-2,"YQ":-1,"YE":-2,"YG":-3,"YH":2,"YI":-1,"YL":-1,"YK":-2,"YM":-1,"YF":3,"YP":-3,"YS":-2,"YT":-2,"YW":2,"YY":7,"YV":-1,"YB":-3,"YZ":-2,"YX":-1,"Y*":-4,"VA":0,"VR":-3,"VN":-3,"VD":-3,"VC":-1,"VQ":-2,"VE":-2,"VG":-3,"VH":-3,"VI":3,"VL":1,"VK":-2,"VM":1,"VF":-1,"VP":-2,"VS":-2,"VT":0,"VW":-3,"VY":-1,"VV":4,"VB":-3,"VZ":-2,"VX":-1,"V*":-4,"BA":-2,"BR":-1,"BN":3,"BD":4,"BC":-3,"BQ":0,"BE":1,"BG":-1,"BH":0,"BI":-3,"BL":-4,"BK":0,"BM":-3,"BF":-3,"BP":-2,"BS":0,"BT":-1,"BW":-4,"BY":-3,"BV":-3,"BB":4,"BZ":1,"BX":-1,"B*":-4,"ZA":-1,"ZR":0,"ZN":0,"ZD":1,"ZC":-3,"ZQ":3,"ZE":4,"ZG":-2,"ZH":0,"ZI":-3,"ZL":-3,"ZK":1,"ZM":-1,"ZF":-3,"ZP":-1,"ZS":0,"ZT":-1,"ZW":-3,"ZY":-2,"ZV":-2,"ZB":1,"ZZ":4,"ZX":-1,"Z*":-4,"XA":0,"XR":-1,"XN":-1,"XD":-1,"XC":-2,"XQ":-1,"XE":-1,"XG":-1,"XH":-1,"XI":-1,"XL":-1,"XK":-1,"XM":-1,"XF":-1,"XP":-2,"XS":0,"XT":0,"XW":-2,"XY":-1,"XV":-1,"XB":-1,"XZ":-1,"XX":-1,"X*":-4,"*A":-4,"*R":-4,"*N":-4,"*D":-4,"*C":-4,"*Q":-4,"*E":-4,"*G":-4,"*H":-4,"*I":-4,"*L":-4,"*K":-4,"*M":-4,"*F":-4,"*P":-4,"*S":-4,"*T":-4,"*W":-4,"*Y":-4,"*V":-4,"*B":-4,"*Z":-4,"*X":-4,"**":1}};
+var PARTLIB = [{"id":"his6","name":"6xHis","grp":"Affinity tags","aa":"HHHHHH","note":"IMAC purification"},{"id":"his8","name":"8xHis","grp":"Affinity tags","aa":"HHHHHHHH","note":"IMAC, tighter binding than 6xHis"},{"id":"his10","name":"10xHis","grp":"Affinity tags","aa":"HHHHHHHHHH","note":"IMAC under denaturing conditions"},{"id":"strep2","name":"Strep-tag II","grp":"Affinity tags","aa":"WSHPQFEK","note":"Strep-Tactin purification","cite":"10.1038/nprot.2007.209"},{"id":"twinstrep","name":"Twin-Strep-tag","grp":"Affinity tags","aa":"WSHPQFEKGGGSGGGSGGSAWSHPQFEK","note":"High-affinity Strep-Tactin purification","cite":"10.1038/nprot.2007.209"},{"id":"sbp","name":"SBP tag","grp":"Affinity tags","aa":"MDEKTTGWRGGHVVEGLAGELEQLRARLEHHPQGQREP","note":"Streptavidin-binding peptide"},{"id":"stag","name":"S-tag","grp":"Affinity tags","aa":"KETAAAKFERQHMDS","note":"S-protein affinity and detection"},{"id":"avi","name":"AviTag","grp":"Affinity tags","aa":"GLNDIFEAQKIEWHE","note":"BirA biotinylation site"},{"id":"flag","name":"FLAG","grp":"Epitope tags","aa":"DYKDDDDK","note":"Anti-FLAG M2 detection and elution"},{"id":"flag3","name":"3xFLAG","grp":"Epitope tags","aa":"DYKDHDGDYKDHDIDYKDDDDK","note":"Higher sensitivity than 1xFLAG"},{"id":"ha","name":"HA","grp":"Epitope tags","aa":"YPYDVPDYA","note":"Influenza hemagglutinin epitope"},{"id":"ha3","name":"3xHA","grp":"Epitope tags","aa":"YPYDVPDYAYPYDVPDYAYPYDVPDYA","note":"Tandem HA epitope"},{"id":"myc","name":"Myc","grp":"Epitope tags","aa":"EQKLISEEDL","note":"9E10 epitope"},{"id":"myc3","name":"3xMyc","grp":"Epitope tags","aa":"EQKLISEEDLEQKLISEEDLEQKLISEEDL","note":"Tandem Myc epitope"},{"id":"v5","name":"V5","grp":"Epitope tags","aa":"GKPIPNPLLGLDST","note":"V5 epitope"},{"id":"t7tag","name":"T7 tag","grp":"Epitope tags","aa":"MASMTGGQQMG","note":"T7 gene10 leader epitope"},{"id":"alfa","name":"ALFA tag","grp":"Epitope tags","aa":"SRLEEELRRRLTE","note":"Small helical epitope for nanobody detection"},{"id":"sol_sumoyeastsmt3","name":"SUMO (yeast Smt3)","grp":"Solubility & affinity partners","aa":"MSDSEVNQEAKPEVKPEVKPETHINLKVSDGSSEIFFKIKKTTPLRRLMEAFAKRQGKEMDSLRFLYDGIRIQADQTPEDLDMEDNDIIEAHREQIGG","note":"Cleavable solubility tag ending in the di-Gly motif; SUMO protease (Ulp1) cuts after the Gly-Gly to leave a native N-terminus on the downstream protein. Place directly before the gene. Source: UniProt Q12306 (yeast SMT3), residues 1-98.","cite":"10.1023/b:jsfg.0000029237.70316.52"},{"id":"sol_sumohumansumo3","name":"SUMO (human SUMO3)","grp":"Solubility & affinity partners","aa":"MSEEKPKEGVKTENDHINLKVAGQDGSVVQFKIKRHTPLSKLMKAYCERQGLSMRQIRFRFDGQPINETDTPAQLEMEDEDTIDVFQQQTGG","note":"Human SUMO3, cleavable by SENP proteases after the C-terminal Gly-Gly to leave a native N-terminus. Place directly before the gene. Source: UniProt P55854, residues 1-92.","cite":"10.1023/b:jsfg.0000029237.70316.52"},{"id":"sol_thioredoxintrxa","name":"Thioredoxin (TrxA)","grp":"Solubility & affinity partners","aa":"MSDKIIHLTDDSFDTDVLKADGAILVDFWAEWCGPCKMIAPILDEIADEYQGKLTVAKLNIDQNPGTAPKYGIRGIPTLLLFKNGEVAATKVGALSKGQLKEFLDANLA","note":"Thioredoxin solubility and redox tag (pET-32 style). Source: UniProt P0AA25 (E. coli trxA).","cite":"10.1038/nbt0293-187"},{"id":"sol_gst","name":"GST","grp":"Solubility & affinity partners","aa":"MSPILGYWKIKGLVQPTRLLLEYLEEKYEEHLYERDEGDKWRNKKFELGLEFPNLPYYIDGDVKLTQSMAIIRYIADKHNMLGGCPKERAEISMLEGAVLDIRYGVSRIAYSKDFETLKVDFLSKLPEMLKMFEDRLCHKTYLNGDHVTHPDFMLYDALDVVLYMDPMCLDAFPKLVCFKKRIEAIPQIDKYLKSSKYIAWPLQGWQATFGGGDHPPK","note":"Glutathione S-transferase (Sj26), the pGEX tag. Glutathione-resin purification and solubility. Source: UniProt P08515 (S. japonicum).","cite":"10.1016/0378-1119(88)90005-4"},{"id":"sol_mbp","name":"MBP","grp":"Solubility & affinity partners","aa":"KIEEGKLVIWINGDKGYNGLAEVGKKFEKDTGIKVTVEHPDKLEEKFPQVAATGDGPDIIFWAHDRFGGYAQSGLLAEITPDKAFQDKLYPFTWDAVRYNGKLIAYPIAVEALSLIYNKDLLPNPPKTWEEIPALDKELKAKGKSALMFNLQEPYFTWPLIAADGGYAFKYENGKYDIKDVGVDNAGAKAGLTFLVDLIKNKHMNADTDYSIAEAAFNKGETAMTINGPWAWSNIDTSKVNYGVTVLPTFKGQPSKPFVGVLSAGINAASPNKELAKEFLENYLLTDEGLEAVNKDKPLGAVALKSYEEELAKDPRIAATMENAQKGEIMPNIPQMSAFWYAVRTAVINAASGRQTVDEALKDAQTRITK","note":"Maltose-binding protein, mature chain (signal peptide removed). Strong solubility enhancer; amylose-resin purification. Source: UniProt P0AEX9 (E. coli malE), residues 27-396.","cite":"10.1016/0378-1119(88)90004-2"},{"id":"sol_nusa","name":"NusA","grp":"Solubility & affinity partners","aa":"MNKEILAVVEAVSNEKALPREKIFEALESALATATKKKYEQEIDVRVQIDRKSGDFDTFRRWLVVDEVTQPTKEITLEAARYEDESLNLGDYVEDQIESVTFDRITTQTAKQVIVQKVREAERAMVVDQFREHEGEIITGVVKKVNRDNISLDLGNNAEAVILREDMLPRENFRPGDRVRGVLYSVRPEARGAQLFVTRSKPEMLIELFRIEVPEIGEEVIEIKAAARDPGSRAKIAVKTNDKRIDPVGACVGMRGARVQAVSTELGGERIDIVLWDDNPAQFVINAMAPADVASIVVDEDKHTMDIAVEAGNLAQAIGRNGQNVRLASQLSGWELNVMTVDDLQAKHQAEAHAAIDTFTKYLDIDEDFATVLVEEGFSTLEELAYVPMKELLEIEGLDEPTVEALRERAKNALATIAQAQEESLGDNKPADDLLNLEGVDRDLAFKLAARGVCTLEDLAEQGIDDLADIEGLTDEKAGALIMAARNICWFGDEA","note":"Large solubility enhancer for difficult E. coli targets (pET-44 style). Source: UniProt P0AFF6 (E. coli).","cite":"10.1002/(sici)1097-0290(19991120)65:4<382::aid-bit2>3.0.co;2-i"},{"id":"fp_mtagbfp2","name":"mTagBFP2","grp":"Fluorescent proteins","aa":"MVSKGEELIKENMHMKLYMEGTVDNHHFKCTSEGEGKPYEGTQTMRIKVVEGGPLPFAFDILATSFLYGSKTFINHTQGIPDFFKQSFPEGFTWERVTTYEDGGVLTATQDTSLQDGCLIYNVKIRGVNFTSNGPVMQKKTLGWEAFTETLYPADGGLEGRNDMALKLVGGSHLIANAKTTYRSKKPAKNLKMPGVYYVDYRLERIKEANNETYVEQHEVAVARYCDLPSKLGHKLN","note":"ex/em 399/454 nm. Improved monomeric blue FP, brighter and more photostable than TagBFP. Source: FPbase mtagbfp2.","ex":399,"em":454,"cite":"10.1371/journal.pone.0028674","sub":"Blue"},{"id":"fp_tagbfp","name":"TagBFP","grp":"Fluorescent proteins","aa":"MSELIKENMHMKLYMEGTVDNHHFKCTSEGEGKPYEGTQTMRIKVVEGGPLPFAFDILATSFLYGSKTFINHTQGIPDFFKQSFPEGFTWERVTTYEDGGVLTATQDTSLQDGCLIYNVKIRGVNFTSNGPVMQKKTLGWEAFTETLYPADGGLEGRNDMALKLVGGSHLIANIKTTYRSKKPAKNLKMPGVYYVDYRLERIKEANNETYVEQHEVAVARYCDLPSKLGHKLN","note":"ex/em 402/457 nm. Bright monomeric blue FP. Source: FPbase tagbfp.","ex":402,"em":457,"cite":"10.1016/j.chembiol.2008.08.006","sub":"Blue"},{"id":"fp_mturquoise2","name":"mTurquoise2","grp":"Fluorescent proteins","aa":"MVSKGEELFTGVVPILVELDGDVNGHKFSVSGEGEGDATYGKLTLKFICTTGKLPVPWPTLVTTLSWGVQCFARYPDHMKQHDFFKSAMPEGYVQERTIFFKDDGNYKTRAEVKFEGDTLVNRIELKGIDFKEDGNILGHKLEYNYFSDNVYITADKQKNGIKANFKIRHNIEDGGVQLADHYQQNTPIGDGPVLLPDNHYLSTQSKLSKDPNEKRDHMVLLEFVTAAGITLGMDELYK","note":"ex/em 434/474 nm. Bright monomeric cyan FP, high quantum yield; good FRET donor. Source: FPbase mturquoise2.","ex":434,"em":474,"cite":"10.1038/ncomms1738","sub":"Cyan"},{"id":"fp_mcerulean3","name":"mCerulean3","grp":"Fluorescent proteins","aa":"MVSKGEELFTGVVPILVELDGDVNGHKFSVSGEGEGDATYGKLTLKFICTTGKLPVPWPTLVTTLSWGVQCFARYPDHMKQHDFFKSAMPEGYVQERTIFFKDDGNYKTRAEVKFEGDTLVNRIELKGIDFKEDGNILGHKLEYNAIHGNVYITADKQKNGIKANFGLNCNIEDGSVQLADHYQQNTPIGDGPVLLPDNHYLSTQSKLSKDPNEKRDHMVLLEFVTAAGITLGMDELYK","note":"ex/em 433/475 nm. Monomeric cyan FP, improved brightness and photostability. Source: FPbase mcerulean3.","ex":433,"em":475,"cite":"10.1371/journal.pone.0017896","sub":"Cyan"},{"id":"fp_egfp","name":"EGFP","grp":"Fluorescent proteins","aa":"MVSKGEELFTGVVPILVELDGDVNGHKFSVSGEGEGDATYGKLTLKFICTTGKLPVPWPTLVTTLTYGVQCFSRYPDHMKQHDFFKSAMPEGYVQERTIFFKDDGNYKTRAEVKFEGDTLVNRIELKGIDFKEDGNILGHKLEYNYNSHNVYIMADKQKNGIKVNFKIRHNIEDGSVQLADHYQQNTPIGDGPVLLPDNHYLSTQSALSKDPNEKRDHMVLLEFVTAAGITLGMDELYK","note":"ex/em 488/507 nm. Enhanced GFP (F64L/S65T). Weakly dimerizing; use mEGFP for fusions sensitive to oligomerization. Source: FPbase egfp.","ex":488,"em":507,"cite":"10.1016/0378-1119(95)00685-0","sub":"Green"},{"id":"fp_megfp","name":"mEGFP","grp":"Fluorescent proteins","aa":"MVSKGEELFTGVVPILVELDGDVNGHKFSVSGEGEGDATYGKLTLKFICTTGKLPVPWPTLVTTLTYGVQCFSRYPDHMKQHDFFKSAMPEGYVQERTIFFKDDGNYKTRAEVKFEGDTLVNRIELKGIDFKEDGNILGHKLEYNYNSHNVYIMADKQKNGIKVNFKIRHNIEDGSVQLADHYQQNTPIGDGPVLLPDNHYLSTQSKLSKDPNEKRDHMVLLEFVTAAGITLGMDELYK","note":"ex/em 488/507 nm. Monomeric EGFP (A206K). Preferred GFP for fusions. Source: FPbase megfp.","ex":488,"em":507,"cite":"10.1126/science.1068539","sub":"Green"},{"id":"fp_superfoldergfp","name":"Superfolder GFP","grp":"Fluorescent proteins","aa":"MSKGEELFTGVVPILVELDGDVNGHKFSVRGEGEGDATNGKLTLKFICTTGKLPVPWPTLVTTLTYGVQCFSRYPDHMKRHDFFKSAMPEGYVQERTISFKDDGTYKTRAEVKFEGDTLVNRIELKGIDFKEDGNILGHKLEYNFNSHNVYITADKQKNGIKANFKIRHNVEDGSVQLADHYQQNTPIGDGPVLLPDNHYLSTQSVLSKDPNEKRDHMVLLEFVTAAGITHGMDELYK","note":"ex/em 485/510 nm. Fast, robust folding even on poorly folded partners. Source: FPbase superfolder-gfp.","ex":485,"em":510,"cite":"10.1038/nbt1172","sub":"Green"},{"id":"fp_mneongreen","name":"mNeonGreen","grp":"Fluorescent proteins","aa":"MVSKGEEDNMASLPATHELHIFGSINGVDFDMVGQGTGNPNDGYEELNLKSTKGDLQFSPWILVPHIGYGFHQYLPYPDGMSPFQAAMVDGSGYQVHRTMQFEDGASLTVNYRYTYEGSHIKGEAQVKGTGFPADGPVMTNSLTAADWCRSKKTYPNDKTIISTFKWSYTTGNGKRYRSTARTTYTFAKPMAANYLKNQPMYVFRKTELKHSKTELNFKEWQKAFTDVMGMDELYK","note":"ex/em 506/517 nm. Bright monomeric green/yellow; derived from LanYFP. Source: FPbase mneongreen.","ex":506,"em":517,"cite":"10.1038/nmeth.2413","sub":"Green"},{"id":"fp_mclover3","name":"mClover3","grp":"Fluorescent proteins","aa":"MVSKGEELFTGVVPILVELDGDVNGHKFSVRGEGEGDATNGKLTLKFICTTGKLPVPWPTLVTTFGYGVACFSRYPDHMKQHDFFKSAMPEGYVQERTISFKDDGTYKTRAEVKFEGDTLVNRIELKGIDFKEDGNILGHKLEYNFNSHYVYITADKQKNCIKANFKIRHNVEDGSVQLADHYQQNTPIGDGPVLLPDNHYLSHQSKLSKDPNEKRDHMVLLEFVTAAGITHGMDELYK","note":"ex/em 506/518 nm. Bright monomeric green FP, improved photostability. Source: FPbase mclover3.","ex":506,"em":518,"cite":"10.1038/srep20889","sub":"Green"},{"id":"fp_eyfp","name":"EYFP","grp":"Fluorescent proteins","aa":"MVSKGEELFTGVVPILVELDGDVNGHKFSVSGEGEGDATYGKLTLKFICTTGKLPVPWPTLVTTFGYGLQCFARYPDHMKQHDFFKSAMPEGYVQERTIFFKDDGNYKTRAEVKFEGDTLVNRIELKGIDFKEDGNILGHKLEYNYNSHNVYIMADKQKNGIKVNFKIRHNIEDGSVQLADHYQQNTPIGDGPVLLPDNHYLSYQSALSKDPNEKRDHMVLLEFVTAAGITLGMDELYK","note":"ex/em 513/527 nm. Enhanced yellow FP. Dimerizing tendency. Source: FPbase eyfp.","ex":513,"em":527,"cite":"10.1126/science.273.5280.1392","sub":"Yellow"},{"id":"fp_mvenus","name":"mVenus","grp":"Fluorescent proteins","aa":"MVSKGEELFTGVVPILVELDGDVNGHKFSVSGEGEGDATYGKLTLKLICTTGKLPVPWPTLVTTLGYGLQCFARYPDHMKQHDFFKSAMPEGYVQERTIFFKDDGNYKTRAEVKFEGDTLVNRIELKGIDFKEDGNILGHKLEYNYNSHNVYITADKQKNGIKANFKIRHNIEDGGVQLADHYQQNTPIGDGPVLLPDNHYLSYQSKLSKDPNEKRDHMVLLEFVTAAGITLGMDELYK","note":"ex/em 515/527 nm. Monomeric fast-maturing yellow FP. Source: FPbase mvenus.","ex":515,"em":527,"cite":"10.1021/bi0516273","sub":"Yellow"},{"id":"fp_citrine","name":"Citrine","grp":"Fluorescent proteins","aa":"MVSKGEELFTGVVPILVELDGDVNGHKFSVSGEGEGDATYGKLTLKFICTTGKLPVPWPTLVTTFGYGLMCFARYPDHMKQHDFFKSAMPEGYVQERTIFFKDDGNYKTRAEVKFEGDTLVNRIELKGIDFKEDGNILGHKLEYNYNSHNVYIMADKQKNGIKVNFKIRHNIEDGSVQLADHYQQNTPIGDGPVLLPDNHYLSYQSALSKDPNEKRDHMVLLEFVTAAGITLGMDELYK","note":"ex/em 516/529 nm. Fluorescent protein. Source: FPbase citrine.","ex":516,"em":529,"cite":"10.1074/jbc.m102815200","sub":"Yellow"},{"id":"fp_morange2","name":"mOrange2","grp":"Fluorescent proteins","aa":"MVSKGEENNMAIIKEFMRFKVRMEGSVNGHEFEIEGEGEGRPYEGFQTAKLKVTKGGPLPFAWDILSPHFTYGSKAYVKHPADIPDYFKLSFPEGFKWERVMNYEDGGVVTVTQDSSLQDGEFIYKVKLRGTNFPSDGPVMQKKTMGWEASSERMYPEDGALKGKIKMRLKLKDGGHYTSEVKTTYKAKKPVQLPGAYIVDIKLDITSHNEDYTIVEQYERAEGRHSTGGMDELYK","note":"ex/em 549/565 nm. Monomeric orange FP, more photostable than mOrange. Source: FPbase morange2.","ex":549,"em":565,"cite":"10.1038/nmeth.1209","sub":"Orange"},{"id":"fp_dtomato","name":"dTomato","grp":"Fluorescent proteins","aa":"MVSKGEEVIKEFMRFKVRMEGSMNGHEFEIEGEGEGRPYEGTQTAKLKVTKGGPLPFAWDILSPQFMYGSKAYVKHPADIPDYKKLSFPEGFKWERVMNFEDGGLVTVTQDSSLQDGTLIYKVKMRGTNFPPDGPVMQKKTMGWEASTERLYPRDGVLKGEIHQALKLKDGGHYLVEFKTIYMAKKPVQLPGYYYVDTKLDITSHNEDYTIVEQYERSEGRHHLFLYGMDELYK","note":"ex/em 554/581 nm. Tandem-dimer-derived orange-red FP unit; very bright and photostable. Source: FPbase dtomato.","ex":554,"em":581,"cite":"10.1038/nbt1037","sub":"Orange"},{"id":"fp_mruby3","name":"mRuby3","grp":"Fluorescent proteins","aa":"MVSKGEELIKENMRMKVVMEGSVNGHQFKCTGEGEGRPYEGVQTMRIKVIEGGPLPFAFDILATSFMYGSRTFIKYPADIPDFFKQSFPEGFTWERVTRYEDGGVVTVTQDTSLEDGELVYNVKVRGVNFPSNGPVMQKKTKGWEPNTEMMYPADGGLRGYTDIALKVDGGGHLHCNFVTTYRSKKTVGNIKMPGVHAVDHRLERIEESDNETYVVQREVAVAKYSNLGGGMDELYK","note":"ex/em 558/592 nm. Bright monomeric red FP. Source: FPbase mruby3.","ex":558,"em":592,"cite":"10.1038/srep20889","sub":"Red"},{"id":"fp_mapple","name":"mApple","grp":"Fluorescent proteins","aa":"MVSKGEENNMAIIKEFMRFKVHMEGSVNGHEFEIEGEGEGRPYEAFQTAKLKVTKGGPLPFAWDILSPQFMYGSKVYIKHPADIPDYFKLSFPEGFRWERVMNFEDGGIIHVNQDSSLQDGVFIYKVKLRGTNFPSDGPVMQKKTMGWEASEERMYPEDGALKSEIKKRLKLKDGGHYAAEVKTTYKAKKPVQLPGAYIVDIKLDIVSHNEDYTIVEQYERAEGRHSTGGMDELYK","note":"ex/em 568/592 nm. Monomeric orange-red FP. Source: FPbase mapple.","ex":568,"em":592,"cite":"10.1038/nmeth.1209","sub":"Red"},{"id":"fp_mscarleti","name":"mScarlet-I","grp":"Fluorescent proteins","aa":"MVSKGEAVIKEFMRFKVHMEGSMNGHEFEIEGEGEGRPYEGTQTAKLKVTKGGPLPFSWDILSPQFMYGSRAFIKHPADIPDYYKQSFPEGFKWERVMNFEDGGAVTVTQDTSLEDGTLIYKVKLRGTNFPPDGPVMQKKTMGWEASTERLYPEDGVLKGDIKMALRLKDGGRYLADFKTTYKAKKPVQMPGAYNVDRKLDITSHNEDYTVVEQYERSEGRHSTGGMDELYK","note":"ex/em 569/593 nm. Bright monomeric red FP with fast maturation. Source: FPbase mscarlet-i.","ex":569,"em":593,"cite":"10.1038/nmeth.4074","sub":"Red"},{"id":"fp_mcherry","name":"mCherry","grp":"Fluorescent proteins","aa":"MVSKGEEDNMAIIKEFMRFKVHMEGSVNGHEFEIEGEGEGRPYEGTQTAKLKVTKGGPLPFAWDILSPQFMYGSKAYVKHPADIPDYLKLSFPEGFKWERVMNFEDGGVVTVTQDSSLQDGEFIYKVKLRGTNFPSDGPVMQKKTMGWEASSERMYPEDGALKGEIKQRLKLKDGGHYDAEVKTTYKAKKPVQLPGAYNVNIKLDITSHNEDYTIVEQYERAEGRHSTGGMDELYK","note":"ex/em 587/610 nm. Workhorse monomeric red FP. Source: FPbase mcherry.","ex":587,"em":610,"cite":"10.1038/nbt1037","sub":"Red"},{"id":"fp_mkate2","name":"mKate2","grp":"Fluorescent proteins","aa":"MVSELIKENMHMKLYMEGTVNNHHFKCTSEGEGKPYEGTQTMRIKAVEGGPLPFAFDILATSFMYGSKTFINHTQGIPDFFKQSFPEGFTWERVTTYEDGGVLTATQDTSLQDGCLIYNVKIRGVNFPSNGPVMQKKTLGWEASTETLYPADGGLEGRADMALKLVGGGHLICNLKTTYRSKKPAKNLKMPGVYYVDRRLERIKEADKETYVEQHEVAVARYCDLPSKLGHR","note":"ex/em 588/633 nm. Monomeric far-red FP. Source: FPbase mkate2.","ex":588,"em":633,"cite":"10.1042/bj20081949","sub":"Red"},{"id":"fp_irfp713","name":"iRFP713","grp":"Fluorescent proteins","aa":"MAEGSVARQPDLLTCDDEPIHIPGAIQPHGLLLALAADMTIVAGSDNLPELTGLAIGALIGRSAADVFDSETHNRLTIALAEPGAAVGAPITVGFTMRKDAGFIGSWHRHDQLIFLELEPPQRDVAEPQAFFRRTNSAIRRLQAAETLESACAAAAQEVRKITGFDRVMIYRFASDFSGEVIAEDRCAEVESKLGLHYPASTVPAQARRLYTINPVRIIPDINYRPVPVTPDLNPVTGRPIDLSFAILRSVSPVHLEFMRNIGMHGTMSISILRGERLWGLIVCHHRTPYYVDLDGRQACELVAQVLAWQIGVMEE","note":"ex/em 690/713 nm. Near-infrared FP; requires biliverdin chromophore. Source: FPbase irfp713.","ex":690,"em":713,"cite":"10.1038/nbt.1918","sub":"Far-red / near-IR"},{"id":"sol_halotag7","name":"HaloTag7","grp":"Self-labeling tags","aa":"MAEIGTGFPFDPHYVEVLGERMHYVDVGPRDGTPVLFLHGNPTSSYVWRNIIPHVAPTHRCIAPDLIGMGKSDKPDLGYFFDDHVRFMDAFIEALGLEEVVLVIHDWGSALGFHWAKRNPERVKGIAFMEFIRPIPTWDEWPEFARETFQAFRTTDVGRKLIIDQNVFIEGTLPMGVVRPLTEVEMDHYREPFLNPVDREPLWRFPNELPIAGEPANIVALVEEYMDWLHQSPVPKLLFWGTPGVLIPPAEAARLAKSLPNCKAVDIGPGLNLLQEDNPDLIGSEIARWLSTLEISG","note":"Covalent labeling with chloroalkane (HaloTag) ligands; also used for purification and pull-down. 297 aa, engineered from a Rhodococcus haloalkane dehalogenase. Source: NCBI synthetic construct, verified against canonical HaloTag7 termini and active site.","cite":"10.1021/cb800025k"},{"id":"sol_snaptag","name":"SNAP-tag","grp":"Self-labeling tags","aa":"MDKDCEMKRTTLDSPLGKLELSGCEQGLHRIIFLGKGTSAADAVEVPAPAAVLGGPEPLMQATAWLNAYFHQPEAIEEFPVPALHHPVFQQESFTRQVLWKLLKVVKFGEVISYSHLAALAGNPAATAAVKTALSGNPVPILIPCHRVVQGDLDVGGYEGGLAVKEWLLAHEGHRLGKPGLG","note":"Covalent labeling with O6-benzylguanine (SNAP) substrates. 182 aa, engineered from human O6-alkylguanine-DNA alkyltransferase; catalytic Cys145. Source: NCBI synthetic construct, core cross-checked against the SNAP-tag crystal structure.","cite":"10.1038/nbt765"},{"id":"tev","name":"TEV site","grp":"Protease sites","aa":"ENLYFQG","note":"TEV cleaves between Q and G","cite":"10.1093/protein/14.12.993"},{"id":"tevs","name":"TEV site (Ser)","grp":"Protease sites","aa":"ENLYFQS","note":"Leaves Ser at the new N-terminus","cite":"10.1093/protein/14.12.993"},{"id":"3c","name":"HRV 3C / PreScission","grp":"Protease sites","aa":"LEVLFQGP","note":"Cleaves between Q and G, active at 4 C"},{"id":"thrombin","name":"Thrombin site","grp":"Protease sites","aa":"LVPRGS","note":"Cleaves between R and G"},{"id":"xa","name":"Factor Xa site","grp":"Protease sites","aa":"IEGR","note":"Cleaves after R"},{"id":"ek","name":"Enterokinase site","grp":"Protease sites","aa":"DDDDK","note":"Cleaves after K, leaves no scar"},{"id":"gs","name":"GGS","grp":"Linkers","aa":"GGS","note":"Minimal flexible linker"},{"id":"sgg","name":"SGGSGG","grp":"Linkers","aa":"SGGSGG","note":"Short flexible linker"},{"id":"g4s1","name":"(GGGGS)x1","grp":"Linkers","aa":"GGGGS","note":"Standard flexible linker"},{"id":"g4s2","name":"(GGGGS)x2","grp":"Linkers","aa":"GGGGSGGGGS","note":"Flexible linker, 10 residues"},{"id":"g4s3","name":"(GGGGS)x3","grp":"Linkers","aa":"GGGGSGGGGSGGGGS","note":"Flexible linker, 15 residues"},{"id":"eaaak","name":"(EAAAK)x1","grp":"Linkers","aa":"EAAAK","note":"Rigid helical linker"},{"id":"eaaak3","name":"(EAAAK)x3","grp":"Linkers","aa":"EAAAKEAAAKEAAAK","note":"Rigid helical linker, keeps domains apart"},{"id":"igk","name":"IgK secretion leader","grp":"Targeting","aa":"METDTLLLWVLLLWVPGSTGD","note":"Mammalian secretion, cleaved by signal peptidase"},{"id":"nls","name":"SV40 NLS","grp":"Targeting","aa":"PKKKRKV","note":"Classical monopartite nuclear localization signal"},{"id":"nlsbp","name":"Nucleoplasmin NLS","grp":"Targeting","aa":"KRPAATKKAGQAKKKK","note":"Bipartite nuclear localization signal"},{"id":"nes","name":"NES (HIV-1 Rev)","grp":"Targeting","aa":"LPPLERLTL","note":"Leucine-rich nuclear export signal"},{"id":"kdel","name":"KDEL","grp":"Targeting","aa":"KDEL","note":"ER retention, C-terminal only"},{"id":"mts","name":"COX8A mitochondrial presequence","grp":"Targeting","aa":"MSVLTPLLLRGLTGSARRLPVPRAKIHSL","note":"Mitochondrial matrix targeting, N-terminal only"},{"id":"caax","name":"KRAS4B membrane anchor","grp":"Targeting","aa":"KMSKDGKKKKKKSKTKCVIM","note":"C-terminal prenylation and membrane anchoring"}];
+var RESMASS = {"H2O":18.0152,"residues":{"A":71.078,"C":103.143,"D":115.0875,"E":129.1141,"F":147.1739,"G":57.0514,"H":137.1394,"I":113.1577,"K":128.1724,"L":113.1577,"M":131.1961,"N":114.1027,"O":237.2982,"P":97.1153,"Q":128.1293,"R":156.1858,"S":87.0774,"T":101.104,"U":150.038,"V":99.1311,"W":186.21,"Y":163.1733}};
+var DNALIB = [{"name":"T7 promoter","seq":"TAATACGACTCACTATAG","kind":"Promoter","note":"T7 RNA polymerase promoter","src":"msu_primers"},{"name":"T7 terminator","seq":"GCTAGTTATTGCTCAGCGG","kind":"Terminator","note":"T7 terminator region","src":"msu_primers"},{"name":"T3 promoter","seq":"ATTAACCCTCACTAAAG","kind":"Promoter","note":"T3 RNA polymerase promoter","src":"msu_primers"},{"name":"SP6 promoter","seq":"ATTTAGGTGACACTATAG","kind":"Promoter","note":"SP6 RNA polymerase promoter","src":"msu_primers"},{"name":"M13 forward priming site","seq":"GTAAAACGACGGCCAGT","kind":"Priming site","note":"M13 -20 / -21 forward sequencing primer","src":"msu_primers"},{"name":"M13 reverse priming site","seq":"CAGGAAACAGCTATGAC","kind":"Priming site","note":"M13 reverse sequencing primer","src":"msu_primers"},{"name":"Shine-Dalgarno core","seq":"AGGAGG","kind":"Translation signal","note":"Bacterial ribosome binding site core","src":"10.1073/pnas.71.4.1342"},{"name":"Kozak consensus (strong)","seq":"GCCRCCATGG","kind":"Translation signal","note":"Strong vertebrate initiation context around the ATG","src":"10.1093/nar/15.20.8125"},{"name":"Polyadenylation signal","seq":"AATAAA","kind":"Processing signal","note":"Canonical poly(A) signal; common by chance, so judge by position","src":null}];
+var REFS = {"papers":{"10.1002/(sici)1097-0290(19991120)65:4<382::aid-bit2>3.0.co;2-i":{"authors":"Davis GD et al.","year":1999,"journal":"Biotechnology and Bioengineering","title":"New fusion protein systems designed to give soluble expression inEscherichia coli","doi":"10.1002/(sici)1097-0290(19991120)65:4<382::aid-bit2>3.0.co;2-i"},"10.1016/0378-1119(88)90004-2":{"authors":"di Guan C et al.","year":1988,"journal":"Gene","title":"Vectors that facilitate the expression and purification of foreign peptides in Escherichia coli by fusion to maltose-binding protein","doi":"10.1016/0378-1119(88)90004-2"},"10.1016/0378-1119(88)90005-4":{"authors":"Smith DB & Johnson KS","year":1988,"journal":"Gene","title":"Single-step purification of polypeptides expressed in Escherichia coli as fusions with glutathione S-transferase","doi":"10.1016/0378-1119(88)90005-4"},"10.1016/0378-1119(95)00685-0":{"authors":"Cormack BP et al.","year":1996,"journal":"Gene","title":"FACS-optimized mutants of the green fluorescent protein (GFP)","doi":"10.1016/0378-1119(95)00685-0"},"10.1016/j.chembiol.2008.08.006":{"authors":"Subach OM et al.","year":2008,"journal":"Chemistry &amp; Biology","title":"Conversion of Red Fluorescent Protein into a Bright Blue Probe","doi":"10.1016/j.chembiol.2008.08.006"},"10.1021/bi0516273":{"authors":"Kremers GJ et al.","year":2006,"journal":"Biochemistry","title":"Cyan and Yellow Super Fluorescent Proteins with Improved Brightness, Protein Folding, and FRET F\u00f6rster Radius\n                    <sup>,</sup>","doi":"10.1021/bi0516273"},"10.1021/cb800025k":{"authors":"Los GV et al.","year":2008,"journal":"ACS Chemical Biology","title":"HaloTag: A Novel Protein Labeling Technology for Cell Imaging and Protein Analysis","doi":"10.1021/cb800025k"},"10.1023/b:jsfg.0000029237.70316.52":{"authors":"Malakhov MP et al.","year":2004,"journal":"Journal of Structural and Functional Genomics","title":"SUMO fusions and SUMO-specific protease for efficient expression and purification of proteins","doi":"10.1023/b:jsfg.0000029237.70316.52"},"10.1038/nbt.1918":{"authors":"Filonov GS et al.","year":2011,"journal":"Nature Biotechnology","title":"Bright and stable near-infrared fluorescent protein for in vivo imaging","doi":"10.1038/nbt.1918"},"10.1038/nbt0293-187":{"authors":"LaVallie ER et al.","year":1993,"journal":"Nature Biotechnology","title":"A Thioredoxin Gene Fusion Expression System That Circumvents Inclusion Body Formation in the E. coli Cytoplasm","doi":"10.1038/nbt0293-187"},"10.1038/nbt1037":{"authors":"Shaner NC et al.","year":2004,"journal":"Nature Biotechnology","title":"Improved monomeric red, orange and yellow fluorescent proteins derived from Discosoma sp. red fluorescent protein","doi":"10.1038/nbt1037"},"10.1038/nbt1172":{"authors":"P\u00e9delacq JD et al.","year":2005,"journal":"Nature Biotechnology","title":"Engineering and characterization of a superfolder green fluorescent protein","doi":"10.1038/nbt1172"},"10.1038/nbt765":{"authors":"Keppler A et al.","year":2002,"journal":"Nature Biotechnology","title":"A general method for the covalent labeling of fusion proteins with small molecules in vivo","doi":"10.1038/nbt765"},"10.1038/ncomms1738":{"authors":"Goedhart J et al.","year":2012,"journal":"Nature Communications","title":"Structure-guided evolution of cyan fluorescent proteins towards a quantum yield of 93%","doi":"10.1038/ncomms1738"},"10.1038/nmeth.1209":{"authors":"Shaner NC et al.","year":2008,"journal":"Nature Methods","title":"Improving the photostability of bright monomeric orange and red fluorescent proteins","doi":"10.1038/nmeth.1209"},"10.1038/nmeth.2413":{"authors":"Shaner NC et al.","year":2013,"journal":"Nature Methods","title":"A bright monomeric green fluorescent protein derived from Branchiostoma lanceolatum","doi":"10.1038/nmeth.2413"},"10.1038/nmeth.4074":{"authors":"Bindels DS et al.","year":2016,"journal":"Nature Methods","title":"mScarlet: a bright monomeric red fluorescent protein for cellular imaging","doi":"10.1038/nmeth.4074"},"10.1038/nprot.2007.209":{"authors":"Schmidt TG & Skerra A","year":2007,"journal":"Nature Protocols","title":"The Strep-tag system for one-step purification and high-affinity detection or capturing of proteins","doi":"10.1038/nprot.2007.209"},"10.1038/srep20889":{"authors":"Bajar BT et al.","year":2016,"journal":"Scientific Reports","title":"Improving brightness and photostability of green and red fluorescent proteins for live cell imaging and FRET reporting","doi":"10.1038/srep20889"},"10.1042/bj20081949":{"authors":"Shcherbo D et al.","year":2009,"journal":"Biochemical Journal","title":"Far-red fluorescent tags for protein imaging in living tissues","doi":"10.1042/bj20081949"},"10.1073/pnas.71.4.1342":{"authors":"Shine J & Dalgarno L","year":1974,"journal":"Proceedings of the National Academy of Sciences","title":"The 3\u2032-Terminal Sequence of\n                    <i>Escherichia coli</i>\n                    16S Ribosomal RNA: Complementarity to Nonsense Triplets and Ribosome Binding Sites","doi":"10.1073/pnas.71.4.1342"},"10.1074/jbc.m102815200":{"authors":"Griesbeck O et al.","year":2001,"journal":"Journal of Biological Chemistry","title":"Reducing the Environmental Sensitivity of Yellow Fluorescent Protein","doi":"10.1074/jbc.m102815200"},"10.1093/nar/15.20.8125":{"authors":"Kozak M","year":1987,"journal":"Nucleic Acids Research","title":"An analysis of 5'-noncoding sequences from 699 vertebrate messenger RNAs","doi":"10.1093/nar/15.20.8125"},"10.1093/nar/15.3.1281":{"authors":"Sharp PM & Li WH","year":1987,"journal":"Nucleic Acids Research","title":"The codon adaptation index-a measure of directional synonymous codon usage bias, and its potential applications","doi":"10.1093/nar/15.3.1281"},"10.1093/protein/14.12.993":{"authors":"Kapust RB et al.","year":2001,"journal":"Protein Engineering, Design and Selection","title":"Tobacco etch virus protease: mechanism of autolysis and rational design of stable mutants with wild-type catalytic proficiency","doi":"10.1093/protein/14.12.993"},"10.1126/science.1068539":{"authors":"Zacharias DA et al.","year":2002,"journal":"Science","title":"Partitioning of Lipid-Modified Monomeric GFPs into Membrane Microdomains of Live Cells","doi":"10.1126/science.1068539"},"10.1126/science.273.5280.1392":{"authors":"Orm\u00f6 M et al.","year":1996,"journal":"Science","title":"Crystal Structure of the\n            <b>\n              <i>Aequorea victoria</i>\n            </b>\n            Green Fluorescent Protein","doi":"10.1126/science.273.5280.1392"},"10.1371/journal.pone.0017896":{"authors":"Markwardt ML et al.","year":2011,"journal":"PLoS ONE","title":"An Improved Cerulean Fluorescent Protein with Enhanced Brightness and\n                    Reduced Reversible Photoswitching","doi":"10.1371/journal.pone.0017896"},"10.1371/journal.pone.0028674":{"authors":"Subach OM et al.","year":2011,"journal":"PLoS ONE","title":"An Enhanced Monomeric Blue Fluorescent Protein with the High Chemical Stability of the Chromophore","doi":"10.1371/journal.pone.0028674"},"10.1073/pnas.95.4.1460":{"authors":"SantaLucia J Jr","year":1998,"journal":"Proceedings of the National Academy of Sciences","title":"A unified view of polymer, dumbbell, and oligonucleotide DNA nearest-neighbor thermodynamics","doi":"10.1073/pnas.95.4.1460"},"10.1021/bi034621r":{"authors":"Owczarzy R et al.","year":2004,"journal":"Biochemistry","title":"Effects of sodium ions on DNA duplex oligomers: improved predictions of melting temperatures","doi":"10.1021/bi034621r"},"pmid:11673362":{"authors":"von Ahsen N, Wittwer CT & Schutz E","year":2001,"journal":"Clinical Chemistry","title":"Oligonucleotide melting temperatures under PCR conditions: nearest-neighbor corrections for Mg2+, deoxynucleotide triphosphate, and dimethyl sulfoxide concentrations","pmid":"11673362"},"10.1186/1472-6750-8-91":{"authors":"Liu H & Naismith JH","year":2008,"journal":"BMC Biotechnology","title":"An efficient one-step site-directed deletion, insertion, single and multiple-site plasmid mutagenesis protocol","doi":"10.1186/1472-6750-8-91"},"10.1093/nar/gkg563":{"authors":"Gasteiger E et al.","year":2003,"journal":"Nucleic Acids Research","title":"ExPASy: the proteomics server for in-depth protein knowledge and analysis","doi":"10.1093/nar/gkg563"}},"sources":[{"id":"neb_q5sdm","label":"Q5 Site-Directed Mutagenesis Kit protocol (E0554)","pub":"New England Biolabs","url":"https://www.neb.com/en/protocols/2013/01/26/q5-site-directed-mutagenesis-kit-protocol-e0554","note":"Cycling, annealing rule and KLD treatment for the back-to-back primer route."},{"id":"agilent_qc2","label":"QuikChange II Site-Directed Mutagenesis Kit instruction manual (200523, 200521)","pub":"Agilent Technologies","url":"https://www.agilent.com/Library/usermanuals/Public/200521.pdf","note":"Cycling parameters, cycle number by mutation type, the Tm formula and its 78 C criterion, and Dpn I digestion."},{"id":"ncbi_gc","label":"The Genetic Codes (NCBI transl_table)","pub":"National Center for Biotechnology Information","url":"https://www.ncbi.nlm.nih.gov/Taxonomy/Utils/wprintgc.cgi","note":"All 25 codon tables, read from Biopython's mirror of the NCBI tables and spot-checked against them."},{"id":"msu_primers","label":"Sanger sequencing standard primers","pub":"Michigan State University Research Technology Support Facility","url":"https://rtsf.natsci.msu.edu/genomics/technical-documents/sanger-sequencing-standard-primers.aspx","note":"Vector priming and promoter sequences, cross-checked against the Yale Keck list."},{"id":"yale_primers","label":"Primer selection guidelines","pub":"Yale Keck DNA Sequencing Facility","url":"https://research.yale.edu/cores/keck-dna/primer-selection-guidelines","note":"Second independent source for the vector priming and promoter sequences."},{"id":"fpbase","label":"FPbase, the fluorescent protein database","pub":"FPbase","url":"https://www.fpbase.org","note":"Fluorescent protein sequences and excitation and emission maxima."},{"id":"uniprot","label":"UniProt Knowledgebase","pub":"UniProt Consortium","url":"https://www.uniprot.org","note":"Solubility and affinity partner sequences (MBP P0AEX9, GST, SUMO, thioredoxin, NusA)."},{"id":"blosum","label":"BLOSUM62 substitution matrix","pub":"Henikoff & Henikoff","url":"https://doi.org/10.1073/pnas.89.22.10915","note":"Scoring for the local alignment used to identify large fusion partners."}]};
+
+/* ---------------------------------------------------------------------------
+   TR: translation, ORF finding, feature annotation and mutagenesis helpers
+   for yaronlab.tools/translate.
+
+   Data constants (GCODES, BLOSUM, PARTLIB, RESMASS) are prepended at build
+   time from authoritative sources; see the References section of the page.
+   --------------------------------------------------------------------------- */
+var TR = (function () {
+  "use strict";
+
+  var BASES = "TCAG";                       /* NCBI codon ordering */
+  var CODON_INDEX = {};
+  (function () {
+    var n = 0, i, j, k;
+    for (i = 0; i < 4; i++) for (j = 0; j < 4; j++) for (k = 0; k < 4; k++)
+      CODON_INDEX[BASES[i] + BASES[j] + BASES[k]] = n++;
+  })();
+
+  var IUPAC = {
+    A: "A", C: "C", G: "G", T: "T",
+    R: "AG", Y: "CT", S: "CG", W: "AT", K: "GT", M: "AC",
+    B: "CGT", D: "AGT", H: "ACT", V: "ACG", N: "ACGT"
+  };
+  var COMP = {
+    A: "T", T: "A", G: "C", C: "G", U: "A",
+    R: "Y", Y: "R", S: "S", W: "W", K: "M", M: "K",
+    B: "V", V: "B", D: "H", H: "D", N: "N", "-": "-"
+  };
+  var AA3 = {
+    A: "Ala", R: "Arg", N: "Asn", D: "Asp", C: "Cys", Q: "Gln", E: "Glu",
+    G: "Gly", H: "His", I: "Ile", L: "Leu", K: "Lys", M: "Met", F: "Phe",
+    P: "Pro", S: "Ser", T: "Thr", W: "Trp", Y: "Tyr", V: "Val",
+    X: "Xaa", "*": "Ter"
+  };
+
+  /* ---------------- input parsing ---------------- */
+
+  /* Split pasted text into records. A FASTA header starts a record; anything
+     before the first header is a record with no header. Position numbers and
+     whitespace are stripped from sequence bodies. */
+  function parseInput(text) {
+    var recs = [], cur = null, lines = String(text || "").split(/\r?\n/), i;
+    for (i = 0; i < lines.length; i++) {
+      var ln = lines[i];
+      if (/^[>;]/.test(ln)) {
+        cur = { header: ln.replace(/^[>;]\s*/, ""), raw: [] };
+        recs.push(cur);
+      } else {
+        if (!cur) { cur = { header: null, raw: [] }; recs.push(cur); }
+        cur.raw.push(ln);
+      }
+    }
+    recs = recs.map(function (r) {
+      r.seq = cleanNuc(r.raw.join("\n"));
+      delete r.raw;
+      return r;
+    }).filter(function (r) { return r.seq.length || r.header; });
+    return recs;
+  }
+
+  /* Keep only nucleotide letters. Digits, whitespace and punctuation go; U
+     becomes T so RNA input translates. Returns upper case. */
+  function cleanNuc(s) {
+    return String(s || "").toUpperCase().replace(/[^ACGTURYSWKMBDHVN]/g, "").replace(/U/g, "T");
+  }
+  /* How many characters of the input could not be read as nucleotides. FASTA
+     header lines are description, not sequence, so they are not counted. */
+  function strippedChars(s) {
+    var n = 0;
+    String(s || "").split(/\r?\n/).forEach(function (ln) {
+      if (/^[>;]/.test(ln)) return;
+      var m = ln.toUpperCase().replace(/[\s\d.*-]/g, "").match(/[^ACGTURYSWKMBDHVN]/g);
+      if (m) n += m.length;
+    });
+    return n;
+  }
+  function revcomp(s) {
+    var o = "", i;
+    for (i = s.length - 1; i >= 0; i--) o += (COMP[s[i]] || "N");
+    return o;
+  }
+  function gc(s) {
+    var n = 0, d = 0, i, c;
+    for (i = 0; i < s.length; i++) {
+      c = s[i];
+      if (c === "G" || c === "C") { n++; d++; }
+      else if (c === "A" || c === "T") d++;
+    }
+    return d ? n / d * 100 : 0;
+  }
+  /* GC at third codon positions, from `frame` (0-based offset). */
+  function gc3(s, frame) {
+    var n = 0, d = 0, i, c;
+    for (i = (frame || 0) + 2; i < s.length; i += 3) {
+      c = s[i];
+      if (c === "G" || c === "C") { n++; d++; }
+      else if (c === "A" || c === "T") d++;
+    }
+    return d ? n / d * 100 : 0;
+  }
+
+  /* ---------------- translation ---------------- */
+
+  function table(id) { return GCODES.tables[String(id)] || GCODES.tables["1"]; }
+
+  /* Translate one codon under a genetic code. Unambiguous codons are a table
+     lookup. An ambiguous codon is expanded: if every concrete codon it stands
+     for gives the same residue the residue is certain and is returned, so e.g.
+     CTN is L and GGN is G rather than X. Otherwise X. */
+  function codonAA(codon, tid) {
+    if (codon.length !== 3) return "";
+    var code = table(tid).code;
+    var idx = CODON_INDEX[codon];
+    if (idx !== undefined) return code[idx];
+    var a = IUPAC[codon[0]], b = IUPAC[codon[1]], c = IUPAC[codon[2]];
+    if (!a || !b || !c) return "X";
+    var seen = null, i, j, k, aa;
+    for (i = 0; i < a.length; i++) for (j = 0; j < b.length; j++) for (k = 0; k < c.length; k++) {
+      aa = code[CODON_INDEX[a[i] + b[j] + c[k]]];
+      if (seen === null) seen = aa;
+      else if (seen !== aa) return "X";
+    }
+    return seen === null ? "X" : seen;
+  }
+
+  /* Translate a nucleotide string from offset `frame` to the last whole codon. */
+  function translate(seq, frame, tid) {
+    frame = frame || 0;
+    var out = "", i;
+    for (i = frame; i + 3 <= seq.length; i += 3) out += codonAA(seq.substr(i, 3), tid);
+    return out;
+  }
+
+  /* The six frames. Forward frames read `seq` at offsets 0,1,2. Reverse frames
+     read revcomp(seq) at offsets 0,1,2, which is the 3'5' convention Expasy
+     Translate uses. */
+  function sixFrames(seq, tid) {
+    var rc = revcomp(seq), f = [], i;
+    for (i = 0; i < 3; i++) f.push({ strand: "+", frame: i + 1, offset: i, aa: translate(seq, i, tid) });
+    for (i = 0; i < 3; i++) f.push({ strand: "-", frame: i + 1, offset: i, aa: translate(rc, i, tid) });
+    return f;
+  }
+
+  /* ---------------- codon-aligned display tracks ----------------
+     Every track returned is exactly seq.length characters wide, so the page can
+     stack them without doing any arithmetic of its own. The residue model and
+     the display track are built from the same translation, but a copy action
+     always reads the model, never the rendered track, so a copied nucleotide
+     run can never pick up a residue letter or a position number. */
+
+  function pad(n) { return n > 0 ? new Array(n + 1).join(" ") : ""; }
+
+  /* Lay a frame's residues over plus-strand columns.
+     mode '1': the residue letter sits under the middle base of its codon.
+     mode '3': the three-letter code fills the codon's three columns. */
+  function frameTrack(seq, fr, tid, mode) {
+    var L = seq.length, cells = new Array(L), i;
+    for (i = 0; i < L; i++) cells[i] = " ";
+    var aa = fr.strand === "+" ? translate(seq, fr.offset, tid) : translate(revcomp(seq), fr.offset, tid);
+    var n;
+    for (n = 0; n < aa.length; n++) {
+      var c0;                                   /* leftmost plus-strand column of this codon */
+      if (fr.strand === "+") c0 = fr.offset + 3 * n;
+      else c0 = L - (fr.offset + 3 * n) - 3;
+      if (c0 < 0 || c0 + 3 > L) continue;
+      if (mode === "3") {
+        var t3 = AA3[aa[n]] || "Xaa";
+        cells[c0] = t3[0]; cells[c0 + 1] = t3[1]; cells[c0 + 2] = t3[2];
+      } else {
+        cells[c0 + 1] = aa[n];
+      }
+    }
+    return cells.join("");
+  }
+
+  /* Column index -> residue index for a frame, so a click on a base can be
+     mapped to the residue it belongs to. Returns -1 outside a whole codon. */
+  function colToResidue(L, fr, col) {
+    var n;
+    if (fr.strand === "+") {
+      if (col < fr.offset) return -1;
+      n = Math.floor((col - fr.offset) / 3);
+      if (fr.offset + 3 * n + 3 > L) return -1;
+      return n;
+    }
+    var j = L - col - 1;                        /* index along revcomp */
+    if (j < fr.offset) return -1;
+    n = Math.floor((j - fr.offset) / 3);
+    if (fr.offset + 3 * n + 3 > L) return -1;
+    return n;
+  }
+
+  /* Plus-strand half-open column range [a,b) covered by residues [r0,r1) of a frame. */
+  function residueToCols(L, fr, r0, r1) {
+    if (fr.strand === "+") return [fr.offset + 3 * r0, fr.offset + 3 * r1];
+    return [L - (fr.offset + 3 * r1), L - (fr.offset + 3 * r0)];
+  }
+
+  /* A numeric ruler track, every `step` columns, label ending on the mark. */
+  function rulerTrack(start, len, step) {
+    var cells = new Array(len), i;
+    for (i = 0; i < len; i++) cells[i] = " ";
+    for (i = 0; i < len; i++) {
+      var pos = start + i + 1;
+      if (pos % step === 0) {
+        var lab = String(pos), s = i - lab.length + 1, k;
+        if (s >= 0) for (k = 0; k < lab.length; k++) cells[s + k] = lab[k];
+      }
+    }
+    return cells.join("");
+  }
+
+  /* ---------------- ORFs ---------------- */
+
+  /* Find open reading frames.
+     opts.startMode 'atg'   : ATG only (default)
+                    'table' : any initiator the chosen genetic code lists
+                    'any'   : stop-to-stop, no initiator required
+     opts.minAA     minimum residues, stop excluded (default 25)
+     opts.strands   '+', '-' or 'both' (default 'both')
+     opts.nested    true to also report internal in-frame starts
+     opts.requireStop true to drop ORFs that run off the end
+     Coordinates come back 1-based inclusive on the plus strand whatever the
+     strand of the ORF, alongside the ORF's own 5'->3' sequence. */
+  function findORFs(seq, tid, opts) {
+    opts = opts || {};
+    var minAA = opts.minAA === undefined ? 25 : opts.minAA;
+    var startMode = opts.startMode || "atg";
+    var strands = opts.strands || "both";
+    var t = table(tid), L = seq.length, out = [];
+    var starts = {};
+    if (startMode === "atg") starts["ATG"] = 1;
+    else if (startMode === "table") t.starts.forEach(function (c) { starts[c] = 1; });
+
+    function scan(work, strand) {
+      var f, i;
+      for (f = 0; f < 3; f++) {
+        var aa = translate(work, f, tid);
+        var nCod = aa.length;
+        /* segment the frame at stops */
+        var segStart = 0, s;
+        for (s = 0; s <= nCod; s++) {
+          var isStop = s < nCod && aa[s] === "*";
+          if (!isStop && s !== nCod) continue;
+          /* segment is residues [segStart, s), terminated by a stop at s if s<nCod */
+          var hasStop = s < nCod;
+          var candidates = [];
+          if (startMode === "any") {
+            candidates.push(segStart);
+          } else {
+            for (i = segStart; i < s; i++) {
+              var cod = work.substr(f + 3 * i, 3);
+              if (starts[cod]) { candidates.push(i); if (!opts.nested) break; }
+            }
+          }
+          candidates.forEach(function (c0) {
+            var nRes = s - c0;                       /* residues before the stop */
+            if (nRes < minAA) return;
+            if (opts.requireStop && !hasStop) return;
+            var ntStart = f + 3 * c0;
+            var ntLen = 3 * nRes + (hasStop ? 3 : 0);
+            if (ntStart + ntLen > work.length) ntLen = 3 * nRes;
+            var dna = work.substr(ntStart, ntLen);
+            var prot = aa.substr(c0, nRes);
+            var plusA, plusB;                        /* 0-based half-open, plus strand */
+            if (strand === "+") { plusA = ntStart; plusB = ntStart + ntLen; }
+            else { plusA = L - (ntStart + ntLen); plusB = L - ntStart; }
+            out.push({
+              strand: strand, frame: f + 1,
+              start: plusA + 1, end: plusB,          /* 1-based inclusive, plus strand */
+              ntLen: ntLen, aaLen: nRes,
+              startCodon: work.substr(ntStart, 3),
+              hasStop: hasStop,
+              stopCodon: hasStop ? work.substr(ntStart + 3 * nRes, 3) : null,
+              dna: dna, protein: prot,
+              nested: startMode !== "any" && c0 !== candidates[0]
+            });
+          });
+          segStart = s + 1;
+        }
+      }
+    }
+    if (strands === "+" || strands === "both") scan(seq, "+");
+    if (strands === "-" || strands === "both") scan(revcomp(seq), "-");
+    out.sort(function (a, b) { return b.aaLen - a.aaLen || a.start - b.start; });
+    return out;
+  }
+
+  /* ---------------- protein mass ---------------- */
+  function mw(aa) {
+    var m = RESMASS.H2O, i, r;
+    for (i = 0; i < aa.length; i++) {
+      if (aa[i] === "*") continue;
+      r = RESMASS.residues[aa[i]];
+      if (r === undefined) return null;          /* unknown residue: no honest mass */
+      m += r;
+    }
+    return m;
+  }
+
+  /* ---------------- local alignment (Gotoh, affine gaps) ---------------- */
+
+  function sub(a, b) {
+    var v = BLOSUM.matrix[a + b];
+    return v === undefined ? -4 : v;
+  }
+
+  /* Smith-Waterman with affine gaps. Returns best local alignment of `part`
+     (the query, usually a known fusion partner) against `subject`. */
+  function localAlign(subject, part, gapOpen, gapExt) {
+    gapOpen = gapOpen === undefined ? 11 : gapOpen;
+    gapExt = gapExt === undefined ? 1 : gapExt;
+    var n = subject.length, m = part.length;
+    if (!n || !m) return null;
+    var NEG = -1e9;
+    var M = new Float64Array(m + 1), Mp = new Float64Array(m + 1);
+    var Ix = new Float64Array(m + 1), Ixp = new Float64Array(m + 1);   /* gap in part */
+    var Iy = new Float64Array(m + 1), Iyp = new Float64Array(m + 1);   /* gap in subject */
+    var ptr = new Uint8Array((n + 1) * (m + 1));                        /* 0 stop,1 diag,2 up,3 left */
+    var best = 0, bi = 0, bj = 0, i, j;
+    for (j = 0; j <= m; j++) { Mp[j] = 0; Ixp[j] = NEG; Iyp[j] = NEG; }
+    for (i = 1; i <= n; i++) {
+      M[0] = 0; Ix[0] = NEG; Iy[0] = NEG;
+      for (j = 1; j <= m; j++) {
+        var s = sub(subject[i - 1], part[j - 1]);
+        var diag = Math.max(Mp[j - 1], Ixp[j - 1], Iyp[j - 1]);
+        var mv = diag + s;
+        /* gap in part: consume subject (move down) */
+        Ix[j] = Math.max(Mp[j] - gapOpen, Ixp[j] - gapExt);
+        /* gap in subject: consume part (move right) */
+        Iy[j] = Math.max(M[j - 1] - gapOpen, Iy[j - 1] - gapExt);
+        var v = Math.max(0, mv, Ix[j], Iy[j]);
+        M[j] = v;
+        var p = 0;
+        if (v > 0) {
+          if (v === mv) p = 1; else if (v === Ix[j]) p = 2; else p = 3;
+        }
+        ptr[i * (m + 1) + j] = p;
+        if (v > best) { best = v; bi = i; bj = j; }
+      }
+      var tmp;
+      tmp = Mp; Mp = M; M = tmp;
+      tmp = Ixp; Ixp = Ix; Ix = tmp;
+      tmp = Iyp; Iyp = Iy; Iy = tmp;
+    }
+    if (best <= 0) return null;
+    /* traceback */
+    var i2 = bi, j2 = bj, aS = "", aP = "", ident = 0, alen = 0;
+    while (i2 > 0 && j2 > 0) {
+      var d = ptr[i2 * (m + 1) + j2];
+      if (!d) break;
+      if (d === 1) {
+        aS = subject[i2 - 1] + aS; aP = part[j2 - 1] + aP;
+        if (subject[i2 - 1] === part[j2 - 1]) ident++;
+        alen++; i2--; j2--;
+      } else if (d === 2) {
+        aS = subject[i2 - 1] + aS; aP = "-" + aP; alen++; i2--;
+      } else {
+        aS = "-" + aS; aP = part[j2 - 1] + aP; alen++; j2--;
+      }
+    }
+    return {
+      score: best,
+      sStart: i2, sEnd: bi,                      /* 0-based half-open on subject */
+      pStart: j2, pEnd: bj,
+      identity: alen ? ident / alen * 100 : 0,
+      coverage: bj - j2 ? (bj - j2) / m * 100 : 0,
+      alnLen: alen, identities: ident,
+      alnSubject: aS, alnPart: aP
+    };
+  }
+
+  /* k-mer seed index so only plausible partners get aligned. */
+  var SEED_K = 5;
+  var LONG_MIN = 41;                             /* parts at least this long go through alignment */
+  var seedIndex = null;
+  function buildSeedIndex() {
+    seedIndex = {};
+    PARTLIB.forEach(function (p) {
+      if (p.aa.length < LONG_MIN) return;
+      var seen = {}, i, k;
+      for (i = 0; i + SEED_K <= p.aa.length; i++) {
+        k = p.aa.substr(i, SEED_K);
+        if (seen[k]) continue;
+        seen[k] = 1;
+        (seedIndex[k] = seedIndex[k] || []).push(p.id);
+      }
+    });
+  }
+
+  /* ---------------- feature annotation ----------------
+     Short parts (tags, epitopes, protease sites, linkers, targeting signals)
+     are found as exact substrings, which is what they are in a real construct.
+     Long parts (fluorescent proteins, solubility partners, self-labeling tags)
+     are found by seeded local alignment and reported with percent identity, so
+     a variant that differs by a few residues is still identified and the
+     difference is visible rather than hidden. */
+  function annotate(protein, opts) {
+    opts = opts || {};
+    var minIdent = opts.minIdentity === undefined ? 60 : opts.minIdentity;
+    var minCov = opts.minCoverage === undefined ? 50 : opts.minCoverage;
+    var hits = [], i, j;
+
+    PARTLIB.forEach(function (p) {
+      if (p.aa.length >= LONG_MIN) return;
+      var from = 0, at;
+      while ((at = protein.indexOf(p.aa, from)) !== -1) {
+        hits.push({
+          id: p.id, name: p.name, grp: p.grp, note: p.note || "", cite: p.cite || null,
+          aaStart: at, aaEnd: at + p.aa.length, seq: p.aa,
+          kind: "exact", identity: 100, coverage: 100,
+          ex: p.ex, em: p.em, sub: p.sub
+        });
+        from = at + 1;
+      }
+    });
+
+    if (!seedIndex) buildSeedIndex();
+    var cand = {};
+    for (i = 0; i + SEED_K <= protein.length; i++) {
+      var ids = seedIndex[protein.substr(i, SEED_K)];
+      if (!ids) continue;
+      for (j = 0; j < ids.length; j++) cand[ids[j]] = (cand[ids[j]] || 0) + 1;
+    }
+    var byId = {};
+    PARTLIB.forEach(function (p) { byId[p.id] = p; });
+    Object.keys(cand).forEach(function (id) {
+      if (cand[id] < 3) return;                  /* need a few seeds before aligning */
+      var p = byId[id];
+      var a = localAlign(protein, p.aa);
+      if (!a) return;
+      if (a.identity < minIdent || a.coverage < minCov) return;
+      hits.push({
+        id: p.id, name: p.name, grp: p.grp, note: p.note || "", cite: p.cite || null,
+        aaStart: a.sStart, aaEnd: a.sEnd, seq: protein.slice(a.sStart, a.sEnd),
+        kind: a.identity === 100 && a.coverage === 100 ? "exact" : "aligned",
+        identity: a.identity, coverage: a.coverage,
+        alnLen: a.alnLen, identities: a.identities,
+        partLen: p.aa.length, score: a.score,
+        ex: p.ex, em: p.em, sub: p.sub
+      });
+    });
+
+    /* Drop a hit that another hit fully contains when its own sequence is a
+       substring of the container's, which is what makes 6xHis inside 8xHis or
+       FLAG inside 3xFLAG a duplicate rather than a second feature. */
+    hits = hits.filter(function (h, hi) {
+      return !hits.some(function (o, oi) {
+        if (oi === hi) return false;
+        var contains = o.aaStart <= h.aaStart && o.aaEnd >= h.aaEnd &&
+                       (o.aaEnd - o.aaStart) > (h.aaEnd - h.aaStart);
+        return contains && o.seq.indexOf(h.seq) !== -1;
+      });
+    });
+
+    /* Engineered fluorescent proteins and the partner variants are often more
+       than 95 percent identical to one another, so one real EGFP will align to
+       most of the green set. Report the best match for each stretch and carry
+       the rest as alternatives, rather than listing a dozen names for one
+       protein. */
+    var big = hits.filter(function (h) { return h.partLen; });
+    var small = hits.filter(function (h) { return !h.partLen; });
+    big.sort(function (a, b) {
+      return b.identity - a.identity || b.coverage - a.coverage || b.score - a.score ||
+             a.name.localeCompare(b.name);
+    });
+    var kept = [];
+    big.forEach(function (h) {
+      var host = null;
+      kept.forEach(function (k) {
+        var ov = Math.min(k.aaEnd, h.aaEnd) - Math.max(k.aaStart, h.aaStart);
+        var shorter = Math.min(k.aaEnd - k.aaStart, h.aaEnd - h.aaStart);
+        if (shorter > 0 && ov / shorter > 0.5) host = host || k;
+      });
+      if (host) {
+        host.alts = host.alts || [];
+        host.alts.push({ name: h.name, identity: h.identity, coverage: h.coverage, id: h.id });
+      } else kept.push(h);
+    });
+    kept.forEach(function (k) {
+      if (k.alts) k.alts.sort(function (a, b) { return b.identity - a.identity; });
+    });
+    hits = small.concat(kept);
+    hits.sort(function (a, b) { return a.aaStart - b.aaStart || b.aaEnd - a.aaEnd; });
+    return hits;
+  }
+
+  /* Score how interesting an ORF is: length plus the features inside it. An ORF
+     carrying recognizable tags is almost always the one the user means. */
+  function rankORFs(orfs, opts) {
+    orfs.forEach(function (o) {
+      o.features = annotate(o.protein, opts);
+      var nExact = o.features.filter(function (f) { return f.kind === "exact"; }).length;
+      var nBig = o.features.filter(function (f) { return f.partLen; }).length;
+      o.score = o.aaLen + 60 * nExact + 150 * nBig + (o.hasStop ? 20 : 0) +
+                (o.startCodon === "ATG" ? 20 : 0);
+    });
+    orfs.sort(function (a, b) { return b.score - a.score || a.start - b.start; });
+    return orfs;
+  }
+
+  /* ---------------- DNA landmarks ---------------- */
+  function iupacRegex(motif) {
+    var s = "", i;
+    for (i = 0; i < motif.length; i++) {
+      var set = IUPAC[motif[i]];
+      s += (!set || set.length === 1) ? motif[i] : "[" + set + "]";
+    }
+    return new RegExp(s, "g");
+  }
+  /* Scan both strands for the curated DNA motifs in DNALIB. */
+  function scanDNA(seq) {
+    var hits = [], L = seq.length;
+    DNALIB.forEach(function (d) {
+      [["+", seq], ["-", revcomp(seq)]].forEach(function (pair) {
+        var strand = pair[0], work = pair[1], re = iupacRegex(d.seq), m;
+        while ((m = re.exec(work)) !== null) {
+          var a = m.index, b = m.index + m[0].length;
+          var pa = strand === "+" ? a : L - b;
+          hits.push({
+            name: d.name, kind: d.kind, note: d.note || "", strand: strand,
+            start: pa + 1, end: strand === "+" ? b : L - a, match: m[0], src: d.src || null
+          });
+          re.lastIndex = m.index + 1;
+        }
+      });
+    });
+    hits.sort(function (a, b) { return a.start - b.start; });
+    return hits;
+  }
+
+  /* ---------------- mutagenesis ----------------
+     Primer design and nearest-neighbor Tm come from the shared bio_core used by
+     /mutate and /scan, so a primer designed here matches one designed there.
+     What is added here is the Stratagene design criterion and the thermocycler
+     programs, which are per-kit. */
+
+  /* The melting temperature formula Agilent's QuikChange manuals use for
+     judging a mutagenic primer, which is not a nearest-neighbor estimate and
+     runs far higher than one. N excludes inserted or deleted bases. */
+  function quikchangeTm(primer, nMismatch, nIndel) {
+    var N = primer.length - (nIndel || 0);
+    if (N <= 0) return null;
+    var pGC = Math.round(gc(primer));
+    var pMis = Math.round((nMismatch || 0) / N * 100);
+    return 81.5 + 0.41 * pGC - 675 / N - pMis;
+  }
+
+  /* Design an overlapping QuikChange primer pair to the manual's own criterion
+     rather than to a nearest-neighbor target: the primer is grown symmetrically
+     until its Tm by the Agilent formula reaches 78 C, keeping the change
+     centred, the total length within 25 to 45 bases and at least 10 bases of
+     flank on each side. Growing such a primer to a nearest-neighbor Tm of 60 C
+     instead gives roughly 23 bases, which fails the manual on both counts. */
+  function designQuikChange(dna, i0, i1, ins, opts) {
+    opts = opts || {};
+    var minLen = opts.qcMinLen || 25, maxLen = opts.qcMaxLen || 45;
+    var target = opts.qcTm === undefined ? 78 : opts.qcTm;
+    var left = dna.slice(0, i0), right = dna.slice(i1);
+    var removed = dna.slice(i0, i1);
+    var nMis = countMismatch(removed, ins);
+    var nIndel = Math.abs(ins.length - removed.length);
+    var best = null, f, maxF = Math.min(left.length, right.length, Math.floor(maxLen / 2));
+    for (f = 10; f <= maxF; f++) {
+      var fwd = left.slice(-f) + ins + right.slice(0, f);
+      if (fwd.length > maxLen) break;
+      var t = quikchangeTm(fwd, nMis, nIndel);
+      best = { fwd: fwd, flank: f, qcTm: t, len: fwd.length };
+      if (t !== null && t >= target && fwd.length >= minLen) break;
+    }
+    if (!best) return null;
+    return {
+      style: "quikchange", fwd: best.fwd, rev: revcomp(best.fwd),
+      lenFwd: best.fwd.length, lenRev: best.fwd.length,
+      flank: best.flank, qcTm: best.qcTm, change: ins,
+      nMismatch: nMis, nIndel: nIndel,
+      meetsTm: best.qcTm !== null && best.qcTm >= target,
+      meetsLen: best.fwd.length >= minLen && best.fwd.length <= maxLen
+    };
+  }
+
+  /* Count mismatched bases between a primer and the template region it replaces. */
+  function countMismatch(oldSeq, newSeq) {
+    var n = Math.min(oldSeq.length, newSeq.length), c = 0, i;
+    for (i = 0; i < n; i++) if (oldSeq[i] !== newSeq[i]) c++;
+    return c + Math.abs(oldSeq.length - newSeq.length);
+  }
+
+  /* Thermocycler programs, with every number taken from the manufacturer's own
+     protocol; see REFS. `modType` is 'point', 'single' or 'multi', which is how
+     QuikChange sets its cycle number. `kb` is template length in kilobases. */
+  var KITS = {
+    q5sdm: {
+      name: "Q5 Site-Directed Mutagenesis Kit (NEB E0554)",
+      style: "partial",
+      taRule: "tm3",
+      src: "neb_q5sdm",
+      post: "KLD reaction: 1 microlitre PCR product, 5 microlitre 2X KLD buffer, 1 microlitre 10X KLD enzyme mix, 3 microlitre water. 5 min at room temperature, then transform 5 microlitre.",
+      build: function (kb, ta, modType) {
+        var ext = Math.max(20, Math.round(25 * kb));
+        return {
+          steps: [
+            { label: "Initial denaturation", temp: 98, time: "30 s", cycles: 1 },
+            { label: "Denaturation", temp: 98, time: "10 s", cycles: 25, group: 1 },
+            { label: "Annealing", temp: ta, time: "20 s", cycles: 25, group: 1 },
+            { label: "Extension", temp: 72, time: fmtTime(ext), cycles: 25, group: 1 },
+            { label: "Final extension", temp: 72, time: "2 min", cycles: 1 },
+            { label: "Hold", temp: 4, time: "hold", cycles: 1 }
+          ],
+          notes: [
+            "Annealing 50 to 72 C in the kit protocol; the value shown is Tm + 3 C of the annealing region, excluding the 5 prime tail that carries the change.",
+            "Extension 20 to 30 s per kb; " + fmtTime(ext) + " is 25 s per kb for a " + kb.toFixed(1) + " kb template."
+          ]
+        };
+      }
+    },
+    quikchange: {
+      name: "QuikChange II (Agilent 200523/200521)",
+      style: "quikchange",
+      taRule: "fixed55",
+      src: "agilent_qc2",
+      post: "Cool on ice 2 min to 37 C or below, add 1 microlitre Dpn I (10 U/microlitre) directly to the reaction, mix, spin 1 min, and incubate 1 h at 37 C before transforming.",
+      build: function (kb, ta, modType) {
+        var cyc = modType === "point" ? 12 : (modType === "single" ? 16 : 18);
+        var ext = Math.max(60, Math.round(60 * kb));
+        return {
+          steps: [
+            { label: "Segment 1", temp: 95, time: "30 s", cycles: 1 },
+            { label: "Denaturation", temp: 95, time: "30 s", cycles: cyc, group: 1 },
+            { label: "Annealing", temp: 55, time: "1 min", cycles: cyc, group: 1 },
+            { label: "Extension", temp: 68, time: fmtTime(ext), cycles: cyc, group: 1 }
+          ],
+          notes: [
+            cyc + " cycles: the manual sets 12 for a point mutation, 16 for a single amino acid change and 18 for multiple amino acid deletions or insertions.",
+            "Extension 1 min per kb of plasmid; " + fmtTime(ext) + " for a " + kb.toFixed(1) + " kb plasmid.",
+            "Annealing is a fixed 55 C in this protocol, so the nearest-neighbor Tm is not used to set it. The manual's own primer criterion is its Tm formula at 78 C or above."
+          ]
+        };
+      }
+    }
+  };
+
+  function fmtTime(sec) {
+    if (sec < 60) return sec + " s";
+    var m = Math.floor(sec / 60), s = sec % 60;
+    return s ? m + " min " + s + " s" : m + " min";
+  }
+
+  function cycling(kitId, kb, tmAnneal, modType) {
+    var kit = KITS[kitId] || KITS.q5sdm;
+    kb = kb > 0 ? kb : 5;
+    var ta;
+    if (kit.taRule === "fixed55") ta = 55;
+    else ta = Math.min(72, Math.max(50, Math.round(tmAnneal + 3)));
+    var p = kit.build(kb, ta, modType || "single");
+    p.kit = kit.name; p.kitId = kitId; p.post = kit.post; p.src = kit.src;
+    p.ta = ta; p.kb = kb; p.style = kit.style;
+    return p;
+  }
+
+  /* Apply a residue-level edit to a coding sequence and report what changed.
+     `op` is 'sub', 'del' or 'ins'; r0/r1 are 0-based residue bounds, half-open.
+     `newAA` is the replacement or inserted residues. `codonFor` supplies a
+     codon for a residue, so host codon preference stays with the caller. */
+  function applyEdit(cds, op, r0, r1, newAA, codonFor) {
+    var i0, i1, ins = "", i;
+    if (op === "ins") { i0 = 3 * r0; i1 = 3 * r0; }
+    else { i0 = 3 * r0; i1 = 3 * r1; }
+    if (op !== "del") for (i = 0; i < newAA.length; i++) ins += codonFor(newAA[i]);
+    var mutant = cds.slice(0, i0) + ins + cds.slice(i1);
+    return { i0: i0, i1: i1, ins: ins, mutant: mutant, removed: cds.slice(i0, i1) };
+  }
+
+  return {
+    GCODES: GCODES, PARTLIB: PARTLIB, BLOSUM: BLOSUM, RESMASS: RESMASS,
+    DNALIB: DNALIB, REFS: REFS, KITS: KITS, AA3: AA3, IUPAC: IUPAC,
+    parseInput: parseInput, cleanNuc: cleanNuc, strippedChars: strippedChars,
+    revcomp: revcomp, gc: gc, gc3: gc3,
+    table: table, codonAA: codonAA, translate: translate, sixFrames: sixFrames,
+    frameTrack: frameTrack, rulerTrack: rulerTrack,
+    colToResidue: colToResidue, residueToCols: residueToCols,
+    findORFs: findORFs, rankORFs: rankORFs, annotate: annotate, scanDNA: scanDNA,
+    localAlign: localAlign, mw: mw,
+    quikchangeTm: quikchangeTm, countMismatch: countMismatch, designQuikChange: designQuikChange,
+    cycling: cycling, fmtTime: fmtTime, applyEdit: applyEdit
+  };
+})();
+</script>
+<script>
+"use strict";
+function byId(i) { return document.getElementById(i); }
+function esc(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
+function fx(n, d) { return (Math.round(n * Math.pow(10, d)) / Math.pow(10, d)).toFixed(d); }
+
+/* ---------------- state ---------------- */
+var S = {
+  recs: [], rec: 0, seq: "",
+  tid: 1,
+  orfs: [], activeOrf: -1,
+  sel: null,              /* {a,b} half-open plus-strand columns */
+  feats: [], dna: [],
+  charW: 0,
+  lastDesign: null
+};
+
+/* ---------------- setup ---------------- */
+function initCodes() {
+  var sel = byId("gcode"), ids = Object.keys(TR.GCODES.tables).sort(function (a, b) { return a - b; });
+  sel.innerHTML = ids.map(function (id) {
+    var t = TR.GCODES.tables[id];
+    return '<option value="' + id + '">' + id + ". " + esc(t.name) + "</option>";
+  }).join("");
+  sel.value = "1";
+  var k = byId("kit");
+  k.innerHTML = Object.keys(TR.KITS).map(function (id) {
+    return '<option value="' + id + '">' + esc(TR.KITS[id].name) + "</option>";
+  }).join("");
+}
+
+/* Measure the width of one monospace character, so a click in the map can be
+   turned into a column index. The measurement is taken from a track that is
+   actually on the page: a detached probe inherits the map's own min-width and
+   comes out far too wide, which would put every click in the wrong column. */
+function measureChar() {
+  var trk = document.querySelector("#map .mrow .trk");
+  if (trk && trk.textContent.length > 4) {
+    var r = trk.getBoundingClientRect();
+    var w = r.width / trk.textContent.length;
+    if (w > 1 && isFinite(w)) { S.charW = w; return; }
+  }
+  var probe = document.createElement("span");
+  probe.style.cssText = "position:absolute;visibility:hidden;white-space:pre;min-width:0;" +
+    "font-family:" + getComputedStyle(byId("map")).fontFamily + ";" +
+    "font-size:" + getComputedStyle(byId("map")).fontSize + ";";
+  probe.textContent = new Array(101).join("A");
+  document.body.appendChild(probe);
+  var pw = probe.getBoundingClientRect().width / 100;
+  probe.parentNode.removeChild(probe);
+  S.charW = (pw > 1 && isFinite(pw)) ? pw : 7.7;
+}
+
+/* ---------------- input ---------------- */
+function readInput() {
+  var txt = byId("inp").value;
+  S.recs = TR.parseInput(txt);
+  var rw = byId("recWrap"), rs = byId("recSel");
+  if (S.recs.length > 1) {
+    rw.style.display = "";
+    rs.innerHTML = S.recs.map(function (r, i) {
+      return '<option value="' + i + '">' + (i + 1) + ". " + esc((r.header || "unnamed").slice(0, 44)) +
+             " (" + r.seq.length + " nt)</option>";
+    }).join("");
+    if (S.rec >= S.recs.length) S.rec = 0;
+    rs.value = String(S.rec);
+  } else { rw.style.display = "none"; S.rec = 0; }
+  S.seq = S.recs.length ? S.recs[S.rec].seq : "";
+  var dropped = TR.strippedChars(txt);
+  byId("inMsg").innerHTML = dropped
+    ? '<div class="msg warn">' + dropped + " character" + (dropped === 1 ? "" : "s") +
+      " in the input could not be read as a nucleotide and were ignored.</div>" : "";
+  var st = byId("inStats");
+  if (!S.seq) { st.textContent = ""; return; }
+  st.textContent = S.seq.length + " nt   GC " + fx(TR.gc(S.seq), 1) + "%   " +
+    (S.recs.length > 1 ? S.recs.length + " records   " : "") +
+    "frames of " + Math.floor(S.seq.length / 3) + ", " + Math.floor((S.seq.length - 1) / 3) + ", " +
+    Math.floor((S.seq.length - 2) / 3) + " codons";
+}
+
+function codeNote() {
+  var t = TR.table(S.tid), box = byId("gcNote"), dual = Object.keys(t.dual || {});
+  var h = "";
+  if (dual.length) {
+    h += '<div class="msg warn">In the ' + esc(t.name) + " code " +
+      dual.map(function (c) { return "<code class=\"inl\">" + c + "</code> reads as " + t.dual[c]; }).join(", ") +
+      ", and whether it terminates depends on context. Those codons are translated as the residue here, " +
+      "as NCBI and Biopython do, and are not treated as stops, so reading frames are not broken at them." +
+      (t.stops.length ? "" : " This code has no context-independent stop, so stop-terminated reading frames cannot be found in it.") +
+      "</div>";
+  }
+  box.innerHTML = h;
+}
+
+/* ---------------- recompute ---------------- */
+function recompute() {
+  readInput();
+  S.tid = parseInt(byId("gcode").value, 10) || 1;
+  codeNote();
+  if (!S.seq) {
+    S.orfs = []; S.activeOrf = -1; S.sel = null; S.feats = []; S.dna = [];
+    byId("map").innerHTML = ""; byId("orfOut").innerHTML = '<div class="hint">Paste a sequence to begin.</div>';
+    byId("featOut").innerHTML = ""; byId("dnaOut").innerHTML = "";
+    byId("selBar").innerHTML = ""; byId("mutCtx").innerHTML = '<div class="hint">Paste a sequence to begin.</div>';
+    byId("mutOut").innerHTML = ""; renderRefs([]);
+    return;
+  }
+  findOrfs();
+  renderAll();
+}
+
+function findOrfs() {
+  var prev = S.activeOrf >= 0 && S.orfs[S.activeOrf] ? S.orfs[S.activeOrf] : null;
+  var opts = {
+    minAA: Math.max(1, parseInt(byId("orfMin").value, 10) || 30),
+    startMode: byId("orfStart").value,
+    strands: byId("orfStrand").value,
+    nested: byId("orfNested").checked,
+    requireStop: byId("orfStop").checked
+  };
+  var aopts = {
+    minIdentity: Math.max(20, parseFloat(byId("minIdent").value) || 60),
+    minCoverage: Math.max(10, parseFloat(byId("minCov").value) || 50)
+  };
+  S.orfs = TR.rankORFs(TR.findORFs(S.seq, S.tid, opts), aopts);
+  S.activeOrf = -1;
+  if (prev) {
+    for (var i = 0; i < S.orfs.length; i++) {
+      if (S.orfs[i].start === prev.start && S.orfs[i].end === prev.end && S.orfs[i].strand === prev.strand) {
+        S.activeOrf = i; break;
+      }
+    }
+  }
+  if (S.activeOrf < 0 && S.orfs.length) S.activeOrf = 0;
+  S.feats = S.activeOrf >= 0 ? S.orfs[S.activeOrf].features : [];
+  S.dna = TR.scanDNA(S.seq);
+  if (S.activeOrf >= 0) showFramesFor(S.orfs[S.activeOrf]);
+}
+
+/* Make sure the ORF's own frame is among the displayed frames. */
+function showFramesFor(o) {
+  var key = (o.strand === "+" ? "+" : "-") + o.frame;
+  var boxes = document.querySelectorAll(".fchk"), any = false, i;
+  for (i = 0; i < boxes.length; i++) if (boxes[i].dataset.f === key && boxes[i].checked) any = true;
+  if (!any) for (i = 0; i < boxes.length; i++) if (boxes[i].dataset.f === key) boxes[i].checked = true;
+}
+
+function shownFrames() {
+  var out = [], boxes = document.querySelectorAll(".fchk"), i;
+  for (i = 0; i < boxes.length; i++) {
+    if (!boxes[i].checked) continue;
+    var f = boxes[i].dataset.f;
+    out.push({ strand: f[0], frame: parseInt(f[1], 10), offset: parseInt(f[1], 10) - 1 });
+  }
+  return out;
+}
+
+function activeFrame() {
+  if (S.activeOrf >= 0) {
+    var o = S.orfs[S.activeOrf];
+    return { strand: o.strand, frame: o.frame, offset: o.frame - 1 };
+  }
+  var fr = shownFrames();
+  return fr.length ? fr[0] : { strand: "+", frame: 1, offset: 0 };
+}
+
+function renderAll() { renderMap(); renderOrfs(); renderFeat(); renderDna(); renderSelBar(); renderMutCtx(); renderRefsUsed(); }
+
+/* ---------------- the map ----------------
+   Tracks are built from the model and written as runs of equal styling, so even
+   a long sequence stays light. Nothing in a residue or ruler track can leak into
+   a nucleotide copy: the gutters and the other tracks are made unselectable by
+   the "drag selects" setting, and the copy buttons read the model directly. */
+
+/* Per-column classes for the nucleotide track. A column can carry more than one
+   mark at once: the ORF tint, a feature underline and the selection can all
+   apply to the same base, so they are combined rather than overwriting. */
+function classMapFor(L) {
+  var cls = new Array(L), i;
+  for (i = 0; i < L; i++) cls[i] = "";
+  function add(a, b, name) {
+    for (var k = Math.max(0, a); k < Math.min(L, b); k++)
+      cls[k] = cls[k] ? cls[k] + " " + name : name;
+  }
+  var o = S.activeOrf >= 0 ? S.orfs[S.activeOrf] : null;
+  if (o && byId("hlOrf").checked) add(o.start - 1, o.end, "orf");
+  if (o && byId("hlFeat").checked) {
+    S.feats.forEach(function (f) {
+      var c = featureCols(f);
+      if (c) add(c.a, c.b, "feat");
+    });
+  }
+  if (S.sel) add(S.sel.a, S.sel.b, "selr");
+  return cls;
+}
+
+function runSpans(text, cls) {
+  var out = "", i = 0, L = text.length;
+  while (i < L) {
+    var c = cls[i], j = i;
+    while (j < L && cls[j] === c) j++;
+    var chunk = esc(text.slice(i, j));
+    out += c ? '<span class="' + c + '">' + chunk + "</span>" : chunk;
+    i = j;
+  }
+  return out;
+}
+
+/* Label row naming each feature under the span it covers. A feature wider than
+   one displayed line gets its name repeated on every line it crosses, so a long
+   partner stays identified wherever you are reading. */
+function featureLabelTrack(L, width) {
+  var cells = new Array(L), i;
+  for (i = 0; i < L; i++) cells[i] = " ";
+  var o = S.activeOrf >= 0 ? S.orfs[S.activeOrf] : null;
+  if (!o) return cells.join("");
+  function place(lab, a, b) {
+    var room = b - a, k;
+    if (room < 3) return;
+    if (lab.length > room) lab = lab.slice(0, room);
+    var st = a + Math.max(0, Math.floor((room - lab.length) / 2));
+    for (k = 0; k < lab.length; k++)
+      if (st + k >= 0 && st + k < L && cells[st + k] === " ") cells[st + k] = lab[k];
+  }
+  S.feats.forEach(function (f) {
+    var c = featureCols(f);
+    if (!c) return;
+    var lab = f.name + (f.kind === "aligned" ? " " + Math.round(f.identity) + "%" : "");
+    var lineA = Math.floor(c.a / width), lineB = Math.floor((c.b - 1) / width), ln;
+    for (ln = lineA; ln <= lineB; ln++) {
+      place(lab, Math.max(c.a, ln * width), Math.min(c.b, (ln + 1) * width));
+    }
+  });
+  return cells.join("");
+}
+
+function renderMap() {
+  var seq = S.seq, L = seq.length, view = byId("view").value;
+  var width = parseInt(byId("width").value, 10) || 90;
+  var mode = byId("aamode").value;
+  var frames = view === "nuc" ? [] : shownFrames();
+  if (view === "frames") frames = shownFrames();
+  var cls = classMapFor(L);
+  var featTrk = byId("featRow").checked ? featureLabelTrack(L, width) : null;
+  var gw = Math.max(6, String(L).length + 2);
+
+  /* full-length tracks once, then sliced per block */
+  var fTracks = frames.map(function (fr) { return { fr: fr, s: TR.frameTrack(seq, fr, S.tid, mode) }; });
+  var ruler = TR.rulerTrack(0, L, 10);
+
+  var html = [], i;
+  for (i = 0; i < L; i += width) {
+    var a = i, b = Math.min(L, i + width);
+    html.push('<div class="mblock">');
+    html.push('<div class="mrow ruler"><span class="gut">' + pad("", gw) + '</span><span class="trk">' +
+              esc(ruler.slice(a, b)) + "</span></div>");
+    if (view !== "frames") {
+      html.push('<div class="mrow nuc" data-col0="' + a + '"><span class="gut">' +
+                pad(String(a + 1), gw, true) + '</span><span class="trk">' +
+                runSpans(seq.slice(a, b), cls.slice(a, b)) + "</span></div>");
+    }
+    fTracks.forEach(function (t) {
+      var lab = (t.fr.strand === "+" ? "+" : "−") + t.fr.frame;
+      var stops = byId("hlStop").checked;
+      var seg = t.s.slice(a, b);
+      var inner;
+      if (stops) {
+        inner = seg.replace(/Ter|\*/g, function (m) { return "\u0001" + m + "\u0002"; });
+        inner = esc(inner).replace(/\u0001/g, '<span class="stopc">').replace(/\u0002/g, "</span>");
+      } else inner = esc(seg);
+      html.push('<div class="mrow aa' + (t.fr.strand === "-" ? " rev" : "") + '" data-col0="' + a +
+                '" data-fr="' + t.fr.strand + t.fr.frame + '"><span class="gut">' + pad(lab, gw, true) +
+                '</span><span class="trk">' + inner + "</span></div>");
+    });
+    if (featTrk) {
+      var fseg = featTrk.slice(a, b);
+      if (/\S/.test(fseg))
+        html.push('<div class="mrow feat"><span class="gut">' + pad("", gw) + '</span><span class="trk">' +
+                  esc(fseg) + "</span></div>");
+    }
+    html.push("</div>");
+  }
+  var m = byId("map");
+  m.innerHTML = html.join("");
+  var host = byId("maphost");
+  host.className = "maphost";
+  m.className = "map " + ({ nuc: "sel-nuc", prot: "sel-prot", all: "sel-all" }[dragMode()] || "sel-nuc");
+  measureChar();
+}
+
+function dragMode() {
+  var r = document.querySelector('input[name="dragsel"]:checked');
+  return r ? r.value : "nuc";
+}
+function pad(s, w, right) {
+  s = String(s);
+  if (s.length >= w) return s;
+  var p = new Array(w - s.length + 1).join(" ");
+  return right ? p.slice(0, -1) + s + " " : p;
+}
+
+/* ---------------- selection ---------------- */
+function colFromEvent(e, row) {
+  var trk = row.querySelector(".trk");
+  var r = trk.getBoundingClientRect();
+  var c0 = parseInt(row.dataset.col0, 10) || 0;
+  var dx = e.clientX - r.left;
+  var col = c0 + Math.floor(dx / S.charW);
+  return Math.max(0, Math.min(S.seq.length, col));
+}
+
+var dragging = null;
+function mapMouseDown(e) {
+  var row = e.target.closest ? e.target.closest(".mrow") : null;
+  if (!row) return;
+  if (row.classList.contains("nuc")) {
+    if (dragMode() === "prot") return;          /* let the browser select text instead */
+    dragging = { anchor: colFromEvent(e, row) };
+    S.sel = { a: dragging.anchor, b: dragging.anchor + 1 };
+    renderMap(); renderSelBar(); renderMutCtx();
+    e.preventDefault();
+  } else if (row.classList.contains("aa")) {
+    /* clicking a residue selects that residue's codon */
+    var fr = row.dataset.fr;
+    var f = { strand: fr[0], frame: parseInt(fr[1], 10), offset: parseInt(fr[1], 10) - 1 };
+    var col = colFromEvent(e, row);
+    var res = TR.colToResidue(S.seq.length, f, col);
+    if (res < 0) return;
+    var cols = TR.residueToCols(S.seq.length, f, res, res + 1);
+    S.sel = { a: cols[0], b: cols[1] };
+    renderMap(); renderSelBar(); renderMutCtx();
+  }
+}
+function mapMouseMove(e) {
+  if (!dragging) return;
+  var row = document.querySelector(".mrow.nuc");
+  var target = e.target.closest ? e.target.closest(".mrow.nuc") : null;
+  var col = colFromEvent(e, target || row);
+  var a = Math.min(dragging.anchor, col), b = Math.max(dragging.anchor, col) + 1;
+  S.sel = { a: a, b: Math.min(S.seq.length, b) };
+  renderMap(); renderSelBar();
+}
+function mapMouseUp() { if (dragging) { dragging = null; renderMutCtx(); } }
+
+function selNuc() { return S.sel ? S.seq.slice(S.sel.a, S.sel.b) : ""; }
+
+/* The residues the selection covers in a frame, with the codon-aligned
+   nucleotide run they come from. */
+function selInFrame(fr) {
+  if (!S.sel) return null;
+  var L = S.seq.length;
+  var r0 = null, r1 = null, c;
+  for (c = S.sel.a; c < S.sel.b; c++) {
+    var r = TR.colToResidue(L, fr, c);
+    if (r < 0) continue;
+    var cols = TR.residueToCols(L, fr, r, r + 1);
+    if (cols[0] < S.sel.a || cols[1] > S.sel.b) continue;   /* whole codons only */
+    if (r0 === null || r < r0) r0 = r;
+    if (r1 === null || r > r1) r1 = r;
+  }
+  if (r0 === null) return null;
+  var aa = fr.strand === "+" ? TR.translate(S.seq, fr.offset, S.tid)
+                             : TR.translate(TR.revcomp(S.seq), fr.offset, S.tid);
+  var cc = TR.residueToCols(L, fr, r0, r1 + 1);
+  return { r0: r0, r1: r1 + 1, aa: aa.slice(r0, r1 + 1), cols: cc };
+}
+
+function renderSelBar() {
+  var box = byId("selBar");
+  if (!S.sel || S.sel.b <= S.sel.a) { box.innerHTML = ""; return; }
+  var nuc = selNuc(), fr = activeFrame(), inf = selInFrame(fr);
+  var preview = nuc.length > 72 ? nuc.slice(0, 36) + " ... " + nuc.slice(-36) : nuc;
+  var h = '<div class="msg info" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center">';
+  h += "<span><strong>Selection</strong> nt " + (S.sel.a + 1) + " to " + S.sel.b +
+       " (" + nuc.length + " nt" + (nuc.length % 3 === 0 ? ", in frame" : ", not a multiple of 3") + ")</span>";
+  if (inf) h += "<span>residues " + (inf.r0 + 1) + " to " + inf.r1 + " of frame " +
+       (fr.strand === "+" ? "+" : "−") + fr.frame + ": <code class=\"inl\">" + esc(inf.aa) + "</code></span>";
+  h += '<span class="btns">' +
+       '<button class="tiny" data-copy="selnuc">copy nucleotides</button>' +
+       (inf ? '<button class="tiny" data-copy="selaa">copy residues</button>' : "") +
+       '<button class="tiny" data-copy="selfasta">copy as FASTA</button>' +
+       '<button class="tiny" id="bSelAll">select all</button>' +
+       '<button class="tiny" id="bSelClear">clear</button></span>';
+  h += '<span style="flex-basis:100%"><code class="inl">' + esc(preview) + "</code></span>";
+  h += "</div>";
+  box.innerHTML = h;
+}
+
+/* ---------------- ORF table ---------------- */
+function renderOrfs() {
+  var box = byId("orfOut");
+  if (!S.orfs.length) {
+    box.innerHTML = '<div class="msg warn">No open reading frame met these criteria. ' +
+      'Lower the minimum length, allow other initiators, or try stop to stop.</div>';
+    return;
+  }
+  var h = '<div class="tscroll"><table class="t"><thead><tr>' +
+    "<th>Frame</th><th>Position (nt)</th><th>Length</th><th class=\"m\">Start</th><th class=\"m\">Stop</th>" +
+    "<th>Mass</th><th>Identified inside</th><th></th></tr></thead><tbody>";
+  S.orfs.forEach(function (o, i) {
+    var m = TR.mw(o.protein);
+    var tags = o.features.map(function (f) {
+      return '<span class="tag">' + (f.ex ? '<span class="swatch" style="background:' + emColor(f.em) + '"></span>' : "") +
+        esc(f.name) + (f.kind === "aligned" ? " " + Math.round(f.identity) + "%" : "") + "</span>";
+    }).join("");
+    h += '<tr class="pick' + (i === S.activeOrf ? " active" : "") + '" data-orf="' + i + '">' +
+      "<td>" + (o.strand === "+" ? "+" : "−") + o.frame + (o.nested ? ' <span class="hint">internal</span>' : "") + "</td>" +
+      '<td class="m">' + o.start + " to " + o.end + "</td>" +
+      "<td>" + o.aaLen + " aa<br><span class=\"hint\">" + o.ntLen + " nt</span></td>" +
+      '<td class="m">' + o.startCodon + "</td>" +
+      '<td class="m">' + (o.hasStop ? o.stopCodon : '<span class="hint">runs to end</span>') + "</td>" +
+      "<td>" + (m === null ? '<span class="hint">n/a</span>' : fx(m / 1000, 1) + " kDa") + "</td>" +
+      "<td>" + (tags || '<span class="hint">nothing recognized</span>') + "</td>" +
+      '<td class="btns"><button class="tiny" data-onuc="' + i + '">nt</button>' +
+      '<button class="tiny" data-oaa="' + i + '">aa</button></td></tr>';
+  });
+  h += "</tbody></table></div>";
+  var o = S.orfs[S.activeOrf];
+  if (o) {
+    h += '<div class="hint" style="margin-top:10px">Active ORF: frame ' + (o.strand === "+" ? "+" : "−") +
+      o.frame + ", nt " + o.start + " to " + o.end + ", " + o.aaLen + " residues." +
+      " Ranked by length together with the features found inside it. Click any row to make it active.</div>";
+  }
+  box.innerHTML = h;
+}
+
+/* A colour for a fluorescent protein from its emission maximum, matching the
+   convention used on /construct. */
+function emColor(em) {
+  if (!em) return "#94a3b8";
+  if (em < 460) return "#2b4bd8";
+  if (em < 485) return "#12b5c4";
+  if (em < 530) return "#19a33a";
+  if (em < 555) return "#b8bf12";
+  if (em < 585) return "#e8820c";
+  if (em < 650) return "#d41f26";
+  return "#8a1538";
+}
+
+/* ---------------- feature table ---------------- */
+function renderFeat() {
+  var box = byId("featOut"), o = S.orfs[S.activeOrf];
+  if (!o) { box.innerHTML = '<div class="hint">Select an ORF to scan it.</div>'; return; }
+  if (!S.feats.length) {
+    box.innerHTML = '<div class="msg warn">Nothing in the active ORF matched the built-in parts. ' +
+      "There are " + TR.PARTLIB.length + " of them: affinity and epitope tags, protease sites, linkers, " +
+      "targeting signals, self-labeling tags, solubility partners and fluorescent proteins.</div>";
+    return;
+  }
+  var h = '<div class="tscroll"><table class="t"><thead><tr><th>Feature</th><th>Group</th>' +
+    "<th>Residues</th><th>Position (nt)</th><th>Match</th><th>Note</th><th></th></tr></thead><tbody>";
+  S.feats.forEach(function (f, i) {
+    var a, b;
+    if (o.strand === "+") { a = o.start + 3 * f.aaStart; b = o.start + 3 * f.aaEnd - 1; }
+    else { b = o.end - 3 * f.aaStart; a = o.end - 3 * f.aaEnd + 1; }
+    h += "<tr>" +
+      "<td>" + (f.ex ? '<span class="swatch" style="background:' + emColor(f.em) + '"></span>' : "") +
+        esc(f.name) + (f.ex ? '<br><span class="hint">ex/em ' + f.ex + "/" + f.em + " nm</span>" : "") + "</td>" +
+      "<td>" + esc(f.grp) + "</td>" +
+      '<td class="m">' + (f.aaStart + 1) + " to " + f.aaEnd + "</td>" +
+      '<td class="m">' + a + " to " + b + "</td>" +
+      "<td>" + (f.kind === "exact" ? '<span style="color:var(--ok);font-weight:600">exact</span>'
+                                   : fx(f.identity, 1) + "% id<br><span class=\"hint\">" + fx(f.coverage, 0) +
+                                     "% of " + f.partLen + " aa</span>") + "</td>" +
+      '<td style="max-width:300px">' + esc(f.note || "") +
+        (f.alts && f.alts.length ? '<br><span class="hint">also matches ' +
+          f.alts.slice(0, 4).map(function (a) { return esc(a.name) + " " + fx(a.identity, 1) + "%"; }).join(", ") +
+          (f.alts.length > 4 ? " and " + (f.alts.length - 4) + " more" : "") +
+          "; these variants differ by few residues</span>" : "") +
+        (f.cite ? '<br><span class="hint">' + refLink(f.cite) + "</span>" : "") + "</td>" +
+      '<td class="btns"><button class="tiny" data-fsel="' + i + '">select</button>' +
+      '<button class="tiny" data-fnuc="' + i + '">nt</button></td></tr>';
+  });
+  h += "</tbody></table></div>";
+  box.innerHTML = h;
+}
+
+function refLink(doi) {
+  var r = TR.REFS.papers[doi];
+  if (!r) return "";
+  var cite = esc(r.authors) + " " + r.year + ", " + esc(r.journal);
+  if (r.doi) return '<a href="https://doi.org/' + encodeURI(r.doi) + '">' + cite + "</a>";
+  if (r.pmid) return '<a href="https://pubmed.ncbi.nlm.nih.gov/' + r.pmid + '/">' + cite + "</a>";
+  return cite;
+}
+
+function renderDna() {
+  var box = byId("dnaOut");
+  if (!S.dna.length) { box.innerHTML = '<div class="hint">No landmark from the built-in list was found.</div>'; return; }
+  var h = '<div class="tscroll"><table class="t"><thead><tr><th>Landmark</th><th>Kind</th><th>Strand</th>' +
+    "<th>Position (nt)</th><th class=\"m\">Match</th><th>Note</th><th></th></tr></thead><tbody>";
+  S.dna.forEach(function (d, i) {
+    h += "<tr><td>" + esc(d.name) + "</td><td>" + esc(d.kind) + "</td><td>" + d.strand + "</td>" +
+      '<td class="m">' + d.start + " to " + d.end + "</td><td class=\"m\">" + esc(d.match) + "</td>" +
+      "<td>" + esc(d.note) + "</td>" +
+      '<td class="btns"><button class="tiny" data-dsel="' + i + '">select</button></td></tr>';
+  });
+  h += "</tbody></table>";
+  h += '<div class="hint">Promoter and priming sequences are the cores shared by two independent ' +
+    "sequencing-core primer lists, so either common variant matches. A six-base signal such as " +
+    "AATAAA or AGGAGG occurs often by chance, so judge it by where it sits.</div></div>";
+  box.innerHTML = h;
+}
+
+/* ---------------- mutagenesis ---------------- */
+
+/* The template for primer design is the pasted sequence in the ORF's own
+   orientation, so the primer flanks are real neighbouring sequence rather than
+   anything invented. */
+function orfTemplate(o) {
+  if (o.strand === "+") return { tpl: S.seq, off: o.start - 1 };
+  var rc = TR.revcomp(S.seq);
+  return { tpl: rc, off: S.seq.length - o.end };
+}
+
+function renderMutCtx() {
+  var box = byId("mutCtx"), o = S.orfs[S.activeOrf];
+  if (!o) { box.innerHTML = '<div class="msg warn">Make an ORF active first; edits are described in its residue numbering.</div>'; return; }
+  var fr = { strand: o.strand, frame: o.frame, offset: o.frame - 1 };
+  var inf = selInFrame(fr);
+  var h = "";
+  if (!inf) {
+    h = '<div class="msg warn">Select residues inside the active ORF. Drag across the nucleotide line, ' +
+      "click a residue, or use the select button on a feature row. A selection must cover whole codons.</div>";
+  } else {
+    var orfRes = orfResidueRange(o, inf);
+    if (!orfRes) {
+      h = '<div class="msg warn">The selection lies outside the active ORF. Select residues within nt ' +
+        o.start + " to " + o.end + ".</div>";
+    } else {
+      h = '<div class="msg ok">Editing <strong>' + esc(orfRes.aa) + "</strong> at residue" +
+        (orfRes.n > 1 ? "s " + (orfRes.r0 + 1) + " to " + orfRes.r1 : " " + (orfRes.r0 + 1)) +
+        " of the active ORF (" + o.aaLen + " residues, frame " + (o.strand === "+" ? "+" : "−") +
+        o.frame + ").</div>";
+    }
+  }
+  box.innerHTML = h;
+}
+
+/* Map a frame-relative selection onto residue indices of the ORF's protein. */
+function orfResidueRange(o, inf) {
+  var L = S.seq.length, t = orfTemplate(o);
+  var cols = inf.cols;                                   /* plus-strand columns */
+  var a, b;
+  if (o.strand === "+") { a = cols[0] - (o.start - 1); b = cols[1] - (o.start - 1); }
+  else { a = (o.end - cols[1]); b = (o.end - cols[0]); }
+  if (a % 3 !== 0 || b % 3 !== 0) return null;
+  var r0 = a / 3, r1 = b / 3;
+  if (r0 < 0 || r1 > o.aaLen) return null;
+  return { r0: r0, r1: r1, n: r1 - r0, aa: o.protein.slice(r0, r1) };
+}
+
+function design() {
+  var box = byId("mutOut"), o = S.orfs[S.activeOrf];
+  if (!o) { box.innerHTML = '<div class="msg bad">No active ORF.</div>'; return; }
+  var fr = { strand: o.strand, frame: o.frame, offset: o.frame - 1 };
+  var inf = selInFrame(fr);
+  if (!inf) { box.innerHTML = '<div class="msg bad">Select whole codons inside the active ORF first.</div>'; return; }
+  var rr = orfResidueRange(o, inf);
+  if (!rr) { box.innerHTML = '<div class="msg bad">The selection is not inside the active ORF, or does not cover whole codons.</div>'; return; }
+
+  var op = byId("mop").value;
+  var want = byId("mnew").value.toUpperCase().replace(/[^A-Z*]/g, "");
+  if (op !== "del") {
+    if (!want) { box.innerHTML = '<div class="msg bad">Enter the residues to put in.</div>'; return; }
+    var badAA = want.split("").filter(function (c) { return "ACDEFGHIKLMNPQRSTVWY".indexOf(c) < 0; });
+    if (badAA.length) { box.innerHTML = '<div class="msg bad">' + esc(badAA.join(", ")) + " is not a residue one-letter code.</div>"; return; }
+  }
+
+  var host = byId("host").value;
+  var codonFor = function (aa) { return BIO.bestCodon(host, aa) || "NNN"; };
+  var t = orfTemplate(o);
+  var tplOff = t.off;                      /* where the ORF starts inside the oriented template */
+  var kind = op === "sub" ? "sub" : (op === "del" ? "del" : "ins");
+  var r0 = rr.r0, r1 = rr.r1;
+  if (op === "insb") { r1 = r0; }
+  if (op === "insa") { r0 = rr.r1; r1 = rr.r1; }
+
+  /* template coordinates of the edit */
+  var i0 = tplOff + 3 * r0, i1 = tplOff + 3 * r1;
+  var ins = "";
+  if (kind !== "del") for (var i = 0; i < want.length; i++) ins += codonFor(want[i]);
+
+  /* enough real flanking sequence to anneal to? */
+  var leftRoom = i0, rightRoom = t.tpl.length - i1;
+  var warn = [];
+  if (leftRoom < 12 || rightRoom < 12) {
+    box.innerHTML = '<div class="msg bad">Only ' + leftRoom + " nt upstream and " + rightRoom +
+      " nt downstream of the edit are present in the pasted sequence. A primer needs real flanking " +
+      "sequence on both sides; paste more of the construct around this site and design again.</div>";
+    return;
+  }
+  if (leftRoom < 25 || rightRoom < 25) warn.push("Only " + leftRoom + " nt upstream and " + rightRoom +
+    " nt downstream are available, so the primers are shorter on one side than the target Tm would otherwise give.");
+
+  var kitId = byId("kit").value, kit = TR.KITS[kitId];
+  var opts = {
+    style: kit.style,
+    tm: parseFloat(byId("tmT").value) || 60,
+    primer_nM: parseFloat(byId("oligo").value) || 500,
+    Na_mM: parseFloat(byId("na").value) || 50,
+    Mg_mM: parseFloat(byId("mg").value) || 0,
+    salt: byId("saltm").value
+  };
+  var pr;
+  if (kit.style === "quikchange") {
+    /* grown to the manual's own 78 C criterion, not to the nearest-neighbor target */
+    var qcPr = TR.designQuikChange(t.tpl, i0, i1, ins, {});
+    if (!qcPr) { box.innerHTML = '<div class="msg bad">Not enough flanking sequence for an overlapping primer.</div>'; return; }
+    pr = qcPr;
+    pr.tmFwd = BIO.tm(pr.fwd, opts);
+    pr.tmRev = pr.tmFwd;
+  } else {
+    pr = BIO.designSDM(t.tpl, i0, i1, ins, opts);
+  }
+  var mutTpl = t.tpl.slice(0, i0) + ins + t.tpl.slice(i1);
+  var removed = t.tpl.slice(i0, i1);
+
+  /* the edited ORF */
+  var newOrfLen = o.ntLen - removed.length + ins.length;
+  var mutOrf = mutTpl.substr(tplOff, newOrfLen);
+  var mutProt = TR.translate(mutOrf, 0, S.tid).replace(/\*$/, "");
+
+  /* how the kit classifies the change, which sets QuikChange's cycle number */
+  var nRes = kind === "del" ? (r1 - r0) : want.length;
+  var modType;
+  if (kind === "sub" && (r1 - r0) === 1 && want.length === 1) {
+    modType = TR.countMismatch(removed, ins) <= 1 ? "point" : "single";
+  } else if (kind === "del" || kind === "ins" || nRes > 1 || (r1 - r0) > 1) {
+    modType = (nRes > 1 || (r1 - r0) > 1) ? "multi" : "single";
+  } else modType = "single";
+
+  var tmAnneal = Math.min(pr.tmFwd, pr.tmRev);
+  var kb = parseFloat(byId("kb").value) || 5;
+  var prog = TR.cycling(kitId, kb, tmAnneal, modType);
+
+  /* QuikChange's own primer criterion, which is not a nearest-neighbor Tm */
+  var qc = null;
+  if (kitId === "quikchange") {
+    qc = {
+      tm: pr.qcTm,
+      len: pr.fwd.length,
+      gc: BIO.gc(pr.fwd),
+      endsGC: /[GC]$/.test(pr.fwd),
+      flank: pr.flank,
+      meetsTm: pr.meetsTm,
+      meetsLen: pr.meetsLen
+    };
+  }
+
+  S.lastDesign = {
+    orf: o, r0: r0, r1: r1, kind: kind, want: want, removed: removed, ins: ins,
+    pr: pr, prog: prog, mutOrf: mutOrf, mutProt: mutProt, mutTpl: mutTpl,
+    kitId: kitId, modType: modType, tmAnneal: tmAnneal, opts: opts, host: host, qc: qc
+  };
+
+  var label = kind === "del" ? "delete " + rr.aa + " at " + (rr.r0 + 1) + " to " + rr.r1
+    : kind === "sub" ? (rr.n === 1 ? rr.aa + (rr.r0 + 1) + want : "replace " + rr.aa + " at " + (rr.r0 + 1) + " to " + rr.r1 + " with " + want)
+    : "insert " + want + (op === "insb" ? " before residue " + (rr.r0 + 1) : " after residue " + rr.r1);
+
+  var h = "";
+  warn.forEach(function (w) { h += '<div class="msg warn">' + esc(w) + "</div>"; });
+  h += '<div class="msg ok"><strong>' + esc(label) + "</strong> &middot; " + esc(kit.name) +
+    " &middot; " + (kit.style === "quikchange" ? "overlapping primers, whole-plasmid amplification"
+      : "back-to-back primers, exponential amplification") + "</div>";
+
+  /* primers */
+  h += '<div class="tscroll"><table class="t"><thead><tr><th>Primer</th><th>Sequence 5&prime; to 3&prime;</th>' +
+    "<th>Length</th><th>Tm</th><th>GC</th></tr></thead><tbody>";
+  h += primerRow("Forward", pr.fwd, pr.tmFwd, pr.style === "partial" ? ins.length : -1, ins.length);
+  h += primerRow("Reverse", pr.rev, pr.tmRev, -1, pr.style === "quikchange" ? ins.length : 0);
+  h += "</tbody></table></div>";
+  h += '<div class="hint">Tm is the nearest-neighbor value (SantaLucia 1998' +
+    (opts.salt === "owczarzy" ? " with the Owczarzy 2004 salt correction" : "") + ", " +
+    opts.primer_nM + " nM primer, " + opts.Na_mM + " mM Na+" +
+    (opts.Mg_mM > 0 ? ", " + opts.Mg_mM + " mM Mg2+" : "") + ")" +
+    (pr.style === "partial" ? ", computed on the annealing region only and excluding the 5 prime tail that carries the change, as the kit protocol directs" : "") +
+    ". The changed bases are highlighted.</div>";
+
+  if (qc) {
+    var qcOk = qc.meetsTm && qc.meetsLen;
+    h += '<div class="msg ' + (qcOk ? "ok" : "warn") + '">QuikChange primer criterion: the manual asks for ' +
+      "its own Tm formula to give 78 C or above, for a primer of 25 to 45 bases with the change at least " +
+      "10 bases from either end, and for a 3 prime G or C. This primer was grown to that criterion rather " +
+      "than to the nearest-neighbor target, and gives <strong>" + fx(qc.tm, 1) + " C</strong> at " + qc.len +
+      " bases with " + qc.flank + " bases of flank each side, " + fx(qc.gc, 0) + "% GC, 3 prime end " +
+      (qc.endsGC ? "G or C" : "A or T") + ". " +
+      (qcOk ? "It meets the Tm and length criteria."
+            : (!qc.meetsTm ? "It does not reach 78 C even at the maximum length the manual allows; " +
+                             "this region is AT rich, so consider the back-to-back route instead. "
+                           : "Its length falls outside the 25 to 45 base range. ")) +
+      " That formula is not a nearest-neighbor estimate and runs well above the Tm column above; both are " +
+      "shown because the manual's criterion and the annealing temperature are different quantities.</div>";
+  }
+
+  /* cycling */
+  h += '<h3 style="font-size:0.9rem;margin:18px 0 8px">Thermocycler program</h3>';
+  h += '<div class="tscroll"><table class="t"><thead><tr><th>Step</th><th>Temperature</th><th>Time</th><th>Cycles</th></tr></thead><tbody>';
+  prog.steps.forEach(function (s) {
+    h += "<tr><td>" + esc(s.label) + (s.group ? ' <span class="hint">(cycled)</span>' : "") + "</td>" +
+      '<td class="m">' + s.temp + " C</td><td class=\"m\">" + esc(s.time) + "</td>" +
+      '<td class="m">' + s.cycles + "</td></tr>";
+  });
+  h += "</tbody></table></div>";
+  h += '<ul class="hint" style="margin:8px 0 0;padding-left:20px">';
+  prog.notes.forEach(function (n) { h += "<li>" + esc(n) + "</li>"; });
+  h += "<li>" + esc(prog.post) + "</li>";
+  h += "<li>Parameters are from " + sourceLink(prog.src) + ". Confirm them against the insert in your kit.</li>";
+  h += "</ul>";
+
+  /* product */
+  h += '<h3 style="font-size:0.9rem;margin:18px 0 8px">Edited reading frame</h3>';
+  h += '<div class="grid2">';
+  h += "<div><div class=\"io-head\"><label class=\"block\">Nucleotide (" + mutOrf.length + " nt)</label>" +
+    '<div class="btns"><button class="tiny" data-copy="mutnuc">copy</button></div></div>' +
+    '<pre class="pre">' + markChange(mutOrf, 3 * r0 - 0, ins.length) + "</pre></div>";
+  h += "<div><div class=\"io-head\"><label class=\"block\">Protein (" + mutProt.length + " aa)</label>" +
+    '<div class="btns"><button class="tiny" data-copy="mutaa">copy</button></div></div>' +
+    '<pre class="pre">' + esc(mutProt) + "</pre></div>";
+  h += "</div>";
+  if (mutProt.indexOf("*") >= 0)
+    h += '<div class="msg warn">The edited reading frame contains an internal stop.</div>';
+
+  h += '<div class="io-head" style="margin-top:16px"><label class="block">Methods text</label>' +
+    '<div class="btns"><button class="tiny" data-copy="methods">copy</button>' +
+    '<button class="tiny" data-copy="order">copy order table</button></div></div>';
+  h += '<pre class="pre" id="methodsBox">' + esc(methodsText()) + "</pre>";
+
+  byId("mutOut").innerHTML = h;
+  renderRefsUsed();
+}
+
+function primerRow(name, seq, tm, markFrom, markLen) {
+  var html;
+  if (markFrom === 0 && markLen > 0) html = '<span class="chg">' + esc(seq.slice(0, markLen)) + "</span>" + esc(seq.slice(markLen));
+  else html = esc(seq);
+  return "<tr><td>" + name + '</td><td class="m" style="word-break:break-all;max-width:460px">' + html + "</td>" +
+    '<td class="m">' + seq.length + " nt</td><td class=\"m\">" + fx(tm, 1) + " C</td>" +
+    '<td class="m">' + fx(BIO.gc(seq), 0) + "%</td></tr>";
+}
+
+function markChange(seq, at, len) {
+  if (len <= 0) return esc(seq);
+  return esc(seq.slice(0, at)) + '<span class="chg">' + esc(seq.slice(at, at + len)) + "</span>" + esc(seq.slice(at + len));
+}
+
+function sourceLink(id) {
+  var s = TR.REFS.sources.filter(function (x) { return x.id === id; })[0];
+  if (!s) return "the manufacturer's protocol";
+  return '<a href="' + encodeURI(s.url) + '">' + esc(s.label) + "</a> (" + esc(s.pub) + ")";
+}
+
+function methodsText() {
+  var d = S.lastDesign;
+  if (!d) return "";
+  var kit = TR.KITS[d.kitId], o = d.orf;
+  var rr = { r0: d.r0, r1: d.r1 };
+  var what = d.kind === "del"
+    ? "Residues " + (rr.r0 + 1) + " to " + rr.r1 + " were deleted"
+    : d.kind === "sub"
+      ? "Residues " + (rr.r0 + 1) + " to " + rr.r1 + " were replaced by " + d.want
+      : d.want + " was inserted after residue " + rr.r0;
+  var t = [];
+  t.push("Mutagenesis. " + what + " in the " + o.aaLen + "-residue reading frame at nucleotides " +
+    o.start + " to " + o.end + " of the parent construct, read in frame " +
+    (o.strand === "+" ? "+" : "minus ") + o.frame + " under NCBI genetic code " + S.tid +
+    " (" + TR.table(S.tid).name + ").");
+  if (d.kind !== "del")
+    t.push("Replacement codons were the most frequent synonymous codons for " +
+      (d.host === "ecoli" ? "Escherichia coli" : "human") + ".");
+  t.push("Primers were " + (kit.style === "quikchange"
+    ? "complementary and overlapping, with the change centred"
+    : "back-to-back, with the change carried on the 5' end of the forward primer") +
+    ": forward 5'-" + d.pr.fwd + "-3' and reverse 5'-" + d.pr.rev + "-3'.");
+  t.push("Melting temperatures were " + fx(d.pr.tmFwd, 1) + " C and " + fx(d.pr.tmRev, 1) +
+    " C by the SantaLucia 1998 nearest-neighbor model with the primer in excess (" +
+    d.opts.primer_nM + " nM primer, " + d.opts.Na_mM + " mM Na+" +
+    (d.opts.Mg_mM > 0 ? ", " + d.opts.Mg_mM + " mM Mg2+" : "") + ", " +
+    (d.opts.salt === "owczarzy" ? "Owczarzy 2004" : "SantaLucia 1998") + " salt correction)" +
+    (kit.style === "partial" ? ", computed on the annealing regions alone" : "") + ".");
+  if (d.qc && d.qc.tm !== null)
+    t.push("By the formula in the QuikChange manual the mutagenic primer gives " + fx(d.qc.tm, 1) +
+      " C, against the stated requirement of 78 C or above.");
+  var p = d.prog;
+  var cyc = p.steps.filter(function (s) { return s.group; });
+  t.push("Amplification used the " + kit.name + ": " + p.steps[0].temp + " C for " + p.steps[0].time +
+    ", then " + (cyc.length ? cyc[0].cycles + " cycles of " + cyc.map(function (s) {
+      return s.temp + " C for " + s.time;
+    }).join(", ") : "") +
+    (p.steps.filter(function (s) { return s.label === "Final extension"; }).length
+      ? ", and a final " + p.steps.filter(function (s) { return s.label === "Final extension"; })[0].temp +
+        " C for " + p.steps.filter(function (s) { return s.label === "Final extension"; })[0].time : "") +
+    ", with extension timed for a " + p.kb.toFixed(1) + " kb template.");
+  t.push(p.post);
+  t.push("The edited reading frame was confirmed by sequencing.");
+  return t.join(" ");
+}
+
+function orderTable() {
+  var d = S.lastDesign;
+  if (!d) return "";
+  var rows = [["Name", "Sequence (5'-3')", "Length", "Tm (C)", "GC (%)"]];
+  rows.push(["mut_" + (d.r0 + 1) + "_F", d.pr.fwd, d.pr.fwd.length, fx(d.pr.tmFwd, 1), fx(BIO.gc(d.pr.fwd), 0)]);
+  rows.push(["mut_" + (d.r0 + 1) + "_R", d.pr.rev, d.pr.rev.length, fx(d.pr.tmRev, 1), fx(BIO.gc(d.pr.rev), 0)]);
+  return rows.map(function (r) { return r.join("\t"); }).join("\n");
+}
+
+/* ---------------- references ---------------- */
+function renderRefsUsed() {
+  var used = {};
+  S.feats.forEach(function (f) { if (f.cite) used[f.cite] = 1; });
+  used["10.1073/pnas.95.4.1460"] = 1;
+  if (byId("saltm").value === "owczarzy") used["10.1021/bi034621r"] = 1;
+  used["10.1093/nar/gkg563"] = 1;
+  used["10.1186/1472-6750-8-91"] = 1;
+  S.dna.forEach(function (d) { if (d.src && TR.REFS.papers[d.src]) used[d.src] = 1; });
+  renderRefs(Object.keys(used));
+}
+
+function renderRefs(used) {
+  var box = byId("refOut");
+  var all = TR.REFS.papers;
+  var keys = Object.keys(all).sort(function (a, b) {
+    var ra = all[a], rb = all[b];
+    return ra.year - rb.year || String(ra.authors).localeCompare(String(rb.authors));
+  });
+  var usedSet = {};
+  (used || []).forEach(function (k) { usedSet[k] = 1; });
+  var h = "";
+  if (used && used.length) {
+    h += "<h3>Used by the current sequence and settings</h3><ol>";
+    keys.filter(function (k) { return usedSet[k]; }).forEach(function (k) { h += "<li>" + refEntry(all[k]) + "</li>"; });
+    h += "</ol>";
+  }
+  h += "<h3>All primary references</h3><ol>";
+  keys.forEach(function (k) { h += "<li>" + refEntry(all[k]) + "</li>"; });
+  h += "</ol>";
+  h += "<h3>Protocols, databases and reference data</h3><ol>";
+  TR.REFS.sources.forEach(function (s) {
+    h += "<li>" + esc(s.pub) + ". <a href=\"" + encodeURI(s.url) + "\">" + esc(s.label) + "</a>. " +
+      esc(s.note) + "</li>";
+  });
+  h += "</ol>";
+  box.innerHTML = h;
+}
+
+function refEntry(r) {
+  var s = esc(r.authors) + " (" + r.year + ") " + esc(r.title) + ". <em>" + esc(r.journal) + "</em>.";
+  if (r.doi) s += ' <a href="https://doi.org/' + encodeURI(r.doi) + '">doi:' + esc(r.doi) + "</a>";
+  else if (r.pmid) s += ' <a href="https://pubmed.ncbi.nlm.nih.gov/' + r.pmid + '/">PMID ' + r.pmid + "</a>";
+  return s;
+}
+
+/* ---------------- copy and download ---------------- */
+function flash(id) {
+  var el = byId(id || "flash");
+  el.classList.add("show");
+  setTimeout(function () { el.classList.remove("show"); }, 1200);
+}
+function copyText(txt, which) {
+  if (!txt) return;
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(txt).then(function () { flash(which); }, function () { fallbackCopy(txt, which); });
+  } else fallbackCopy(txt, which);
+}
+function fallbackCopy(txt, which) {
+  var ta = document.createElement("textarea");
+  ta.value = txt; ta.style.position = "fixed"; ta.style.left = "-9999px";
+  document.body.appendChild(ta); ta.select();
+  try { document.execCommand("copy"); flash(which); } catch (e) { /* nothing to do */ }
+  document.body.removeChild(ta);
+}
+function wrap60(s) { return (s.match(/.{1,60}/g) || []).join("\n"); }
+
+function activeProtein() {
+  if (S.activeOrf >= 0) return S.orfs[S.activeOrf].protein;
+  var fr = activeFrame();
+  return fr.strand === "+" ? TR.translate(S.seq, fr.offset, S.tid)
+                           : TR.translate(TR.revcomp(S.seq), fr.offset, S.tid);
+}
+function recName() {
+  var r = S.recs[S.rec];
+  return (r && r.header ? r.header.split(/\s+/)[0] : "sequence").replace(/[^A-Za-z0-9._-]/g, "_");
+}
+
+function doCopy(what) {
+  var o = S.orfs[S.activeOrf], fr = activeFrame();
+  if (what === "nuc") return copyText(wrap60(S.seq));
+  if (what === "prot") return copyText(wrap60(activeProtein()));
+  if (what === "fastan") return copyText(">" + recName() + "\n" + wrap60(S.seq));
+  if (what === "fastap") return copyText(">" + recName() + "_" + (fr.strand === "+" ? "frame" : "rframe") +
+    fr.frame + "\n" + wrap60(activeProtein()));
+  if (what === "selnuc") return copyText(selNuc());
+  if (what === "selaa") { var inf = selInFrame(fr); return copyText(inf ? inf.aa : ""); }
+  if (what === "selfasta") return copyText(">" + recName() + "_" + (S.sel.a + 1) + "_" + S.sel.b +
+    "\n" + wrap60(selNuc()));
+  if (what === "mutnuc") return copyText(S.lastDesign ? wrap60(S.lastDesign.mutOrf) : "", "flash2");
+  if (what === "mutaa") return copyText(S.lastDesign ? wrap60(S.lastDesign.mutProt) : "", "flash2");
+  if (what === "methods") return copyText(methodsText(), "flash2");
+  if (what === "order") return copyText(orderTable(), "flash2");
+}
+
+function orfTableText() {
+  var rows = [["Frame", "Start", "End", "nt", "aa", "StartCodon", "StopCodon", "kDa", "Features"]];
+  S.orfs.forEach(function (o) {
+    var m = TR.mw(o.protein);
+    rows.push([(o.strand === "+" ? "+" : "-") + o.frame, o.start, o.end, o.ntLen, o.aaLen,
+      o.startCodon, o.hasStop ? o.stopCodon : "none", m === null ? "" : fx(m / 1000, 1),
+      o.features.map(function (f) { return f.name + (f.kind === "aligned" ? "(" + Math.round(f.identity) + "%)" : ""); }).join("; ")]);
+  });
+  return rows.map(function (r) { return r.join("\t"); }).join("\n");
+}
+function featTableText() {
+  var o = S.orfs[S.activeOrf];
+  var rows = [["Feature", "Group", "aaStart", "aaEnd", "ntStart", "ntEnd", "Match", "Identity", "Coverage", "DOI"]];
+  if (o) S.feats.forEach(function (f) {
+    var a, b;
+    if (o.strand === "+") { a = o.start + 3 * f.aaStart; b = o.start + 3 * f.aaEnd - 1; }
+    else { b = o.end - 3 * f.aaStart; a = o.end - 3 * f.aaEnd + 1; }
+    rows.push([f.name, f.grp, f.aaStart + 1, f.aaEnd, a, b, f.kind,
+      fx(f.identity, 1), fx(f.coverage, 1), f.cite || ""]);
+  });
+  return rows.map(function (r) { return r.join("\t"); }).join("\n");
+}
+
+function download() {
+  var parts = [];
+  parts.push(">" + recName() + " | " + S.seq.length + " nt | NCBI code " + S.tid);
+  parts.push(wrap60(S.seq));
+  TR.sixFrames(S.seq, S.tid).forEach(function (f) {
+    parts.push(">" + recName() + " frame " + (f.strand === "+" ? "+" : "-") + f.frame);
+    parts.push(wrap60(f.aa));
+  });
+  if (S.orfs.length) {
+    parts.push("");
+    parts.push("# Open reading frames");
+    parts.push(orfTableText());
+    parts.push("");
+    parts.push("# Features in the active ORF");
+    parts.push(featTableText());
+  }
+  var blob = new Blob([parts.join("\n") + "\n"], { type: "text/plain" });
+  var a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = recName() + "_translate.txt";
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+/* ---------------- wiring ---------------- */
+function selectOrf(i) {
+  S.activeOrf = i;
+  S.feats = S.orfs[i].features;
+  var o = S.orfs[i];
+  showFramesFor(o);
+  S.sel = { a: o.start - 1, b: o.end };
+  renderAll();
+}
+
+function init() {
+  initCodes();
+  measureChar();
+
+  byId("inp").addEventListener("input", recompute);
+  byId("gcode").addEventListener("change", recompute);
+  byId("recSel").addEventListener("change", function () { S.rec = parseInt(this.value, 10) || 0; S.activeOrf = -1; S.sel = null; recompute(); });
+
+  ["view", "aamode", "width", "hlOrf", "hlFeat", "hlStop", "featRow"].forEach(function (id) {
+    byId(id).addEventListener("change", function () { renderMap(); });
+  });
+  Array.prototype.forEach.call(document.querySelectorAll(".fchk"), function (c) {
+    c.addEventListener("change", function () { renderMap(); });
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('input[name="dragsel"]'), function (r) {
+    r.addEventListener("change", function () { renderMap(); });
+  });
+  ["orfStart", "orfMin", "orfStrand", "orfNested", "orfStop", "minIdent", "minCov"].forEach(function (id) {
+    byId(id).addEventListener("change", function () { findOrfs(); renderAll(); });
+  });
+
+  byId("bAllFrames").addEventListener("click", function () {
+    Array.prototype.forEach.call(document.querySelectorAll(".fchk"), function (c) { c.checked = true; });
+    renderMap();
+  });
+  byId("bActiveFrame").addEventListener("click", function () {
+    var fr = activeFrame(), key = fr.strand + fr.frame;
+    Array.prototype.forEach.call(document.querySelectorAll(".fchk"), function (c) { c.checked = (c.dataset.f === key); });
+    renderMap();
+  });
+
+  byId("bCopyNuc").addEventListener("click", function () { doCopy("nuc"); });
+  byId("bCopyProt").addEventListener("click", function () { doCopy("prot"); });
+  byId("bCopyFastaN").addEventListener("click", function () { doCopy("fastan"); });
+  byId("bCopyFastaP").addEventListener("click", function () { doCopy("fastap"); });
+  byId("bDownload").addEventListener("click", download);
+  byId("bCopyOrfs").addEventListener("click", function () { copyText(orfTableText()); });
+  byId("bCopyFeat").addEventListener("click", function () { copyText(featTableText()); });
+  byId("bOrfFasta").addEventListener("click", function () {
+    copyText(S.orfs.map(function (o, i) {
+      return ">" + recName() + "_orf" + (i + 1) + " " + (o.strand === "+" ? "+" : "-") + o.frame +
+        " " + o.start + ".." + o.end + "\n" + wrap60(o.protein);
+    }).join("\n"));
+  });
+  byId("bDesign").addEventListener("click", design);
+  byId("mop").addEventListener("change", function () {
+    byId("mopHint").textContent = this.value === "del" ? "nothing to enter for a deletion" : "new residues";
+    byId("mnew").disabled = (this.value === "del");
+  });
+  ["kit", "kb", "host", "tmT", "oligo", "na", "mg", "saltm"].forEach(function (id) {
+    byId(id).addEventListener("change", function () { if (S.lastDesign) design(); });
+  });
+
+  byId("bEx1").addEventListener("click", function () { byId("inp").value = example1(); S.activeOrf = -1; S.sel = null; recompute(); });
+  byId("bEx2").addEventListener("click", function () { byId("inp").value = example2(); S.activeOrf = -1; S.sel = null; recompute(); });
+  byId("bClear").addEventListener("click", function () { byId("inp").value = ""; S.activeOrf = -1; S.sel = null; recompute(); });
+
+  /* map interaction */
+  var map = byId("map");
+  map.addEventListener("mousedown", mapMouseDown);
+  document.addEventListener("mousemove", mapMouseMove);
+  document.addEventListener("mouseup", mapMouseUp);
+
+  /* delegated clicks for the generated tables and bars */
+  document.addEventListener("click", function (e) {
+    var t = e.target;
+    if (!t || !t.dataset) return;
+    if (t.dataset.copy) { doCopy(t.dataset.copy); return; }
+    if (t.id === "bSelAll") { S.sel = { a: 0, b: S.seq.length }; renderMap(); renderSelBar(); renderMutCtx(); return; }
+    if (t.id === "bSelClear") { S.sel = null; renderMap(); renderSelBar(); renderMutCtx(); return; }
+    if (t.dataset.onuc !== undefined) { copyText(wrap60(S.orfs[+t.dataset.onuc].dna)); return; }
+    if (t.dataset.oaa !== undefined) { copyText(wrap60(S.orfs[+t.dataset.oaa].protein)); return; }
+    if (t.dataset.fsel !== undefined) { selectFeature(+t.dataset.fsel); return; }
+    if (t.dataset.fnuc !== undefined) { copyFeatureNuc(+t.dataset.fnuc); return; }
+    if (t.dataset.dsel !== undefined) {
+      var d = S.dna[+t.dataset.dsel];
+      S.sel = { a: d.start - 1, b: d.end };
+      renderMap(); renderSelBar(); renderMutCtx(); return;
+    }
+    var row = t.closest ? t.closest("tr[data-orf]") : null;
+    if (row) { selectOrf(parseInt(row.dataset.orf, 10)); }
+  });
+
+  byId("inp").value = example1();
+  recompute();
+}
+
+function featureCols(f) {
+  var o = S.orfs[S.activeOrf], a, b;
+  if (!o) return null;
+  if (o.strand === "+") { a = (o.start - 1) + 3 * f.aaStart; b = (o.start - 1) + 3 * f.aaEnd; }
+  else { b = o.end - 3 * f.aaStart; a = o.end - 3 * f.aaEnd; }
+  return { a: a, b: b };
+}
+function selectFeature(i) {
+  var f = S.feats[i], c = featureCols(f);
+  if (!c) return;
+  S.sel = { a: c.a, b: c.b };
+  renderMap(); renderSelBar(); renderMutCtx();
+}
+function copyFeatureNuc(i) {
+  var f = S.feats[i], c = featureCols(f), o = S.orfs[S.activeOrf];
+  if (!c) return;
+  var sub = S.seq.slice(c.a, c.b);
+  copyText(o.strand === "+" ? sub : TR.revcomp(sub));
+}
+
+/* ---------------- examples ----------------
+   Built from the part library at load time so the demo carries real sequences
+   rather than anything typed out here. */
+function backTranslate(aa, host) {
+  return aa.split("").map(function (c) { return BIO.bestCodon(host || "human", c) || "NNN"; }).join("");
+}
+function example1() {
+  function part(id) { var p = TR.PARTLIB.filter(function (x) { return x.id === id; })[0]; return p ? p.aa : ""; }
+  var cassette = "M" + part("his8") + part("g4s1") + part("tev") +
+                 part("sol_sumoyeastsmt3") + part("fp_egfp") + part("flag");
+  if (cassette.indexOf("undefined") >= 0) cassette = "M" + part("his8") + part("fp_egfp");
+  var cds = backTranslate(cassette, "human") + "TAA";
+  var up = "TAATACGACTCACTATAGGGAGACCACAACGGTTTCCCTCTAGAAATAATTTTGTTTAACTTTAAGAAGGAGATATACCGCCACC";
+  var dn = "GGCGCGCCAAGCTTGTCGACGGAGCTCGAATTCGGCTAGTTATTGCTCAGCGGAAATAAAGGGCCCGGG";
+  return ">demo: His8 tagged SUMO-EGFP-FLAG cassette in a T7 context\n" + wrap60(up + cds + dn);
+}
+function example2() {
+  function part(id) { var p = TR.PARTLIB.filter(function (x) { return x.id === id; })[0]; return p ? p.aa : ""; }
+  var cds = backTranslate("M" + part("sol_mbp") + part("3c") + part("fp_mcherry") + part("his6"), "ecoli") + "TGA";
+  /* present it on the reverse strand, with ragged ends, as a read often arrives */
+  var read = "GGTCTCAATTCCCCTCTAGAAATAATTTTGTTTAACTTTAAGAAGGAGATATACAT" + cds + "CTCGAGCACCACCACCACCACCACTGAGATCCGGCTGCTAACAAAGCC";
+  return ">demo: reverse-strand read, frame and content unknown\n" + wrap60(TR.revcomp(read));
+}
+
+if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
+else init();
+</script>
+</body>
+</html>
