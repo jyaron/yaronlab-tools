@@ -29,7 +29,6 @@ nearest-neighbor Tm, degenerate codons) inlined into each page.
 | URL | Tool |
 |---|---|
 | [/construct](https://yaronlab.tools/construct/) | Plasmid construct builder: fusion and affinity tags, fluorescent proteins and self-labeling tags, linkers, codon optimization for mammalian or E. coli expression, Kozak and Shine-Dalgarno signals, restriction-site avoidance, cited methods text, GenBank export |
-| [/mutate](https://yaronlab.tools/mutate/) | Site-directed mutagenesis primer designer: substitutions, insertions, deletions; nearest-neighbor Tm, host-optimized codons, overlapping or back-to-back styles, order table and methods text |
 | [/scan](https://yaronlab.tools/scan/) | Scanning mutagenesis designer: alanine, glycine, or saturation scans across a position range; per-position primers, degenerate codons, library complexity |
 | [/degenerate](https://yaronlab.tools/degenerate/) | Degenerate codon designer: minimal IUPAC codon for a chosen amino-acid set, codon decoding, library diversity |
 
