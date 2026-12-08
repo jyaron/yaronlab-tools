@@ -29,7 +29,8 @@
   label.block { font-weight: 600; font-size: 0.9rem; display: block; margin-bottom: 8px; }
   textarea { width: 100%; min-height: 130px; padding: 10px 12px; font-family: var(--mono);
     font-size: 0.85rem; line-height: 1.5; border: 1px solid var(--border); border-radius: 8px;
-    resize: vertical; white-space: pre; overflow-wrap: normal; overflow-x: auto; }
+    resize: vertical; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-all;
+    overflow-x: hidden; }
   textarea:focus, select:focus, input:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
   .hint { color: var(--muted); font-size: 0.8rem; margin-top: 6px; }
   .stats { font-family: var(--mono); font-size: 0.78rem; color: var(--muted); margin-top: 8px; line-height: 1.6; }
@@ -75,17 +76,29 @@
   .trk { display: inline-block; }
   .mrow.nuc .trk { cursor: text; }
   .mrow.ruler, .mrow.ruler .trk { color: var(--muted); }
-  .mrow.aa .gut { color: var(--accent); font-weight: 600; }
-  .mrow.aa.rev .gut { color: #7c3aed; }
+  .mrow.aa .gut { font-weight: 700; }
+  /* a shade per frame, so a row can be told from its neighbours at a glance */
+  .gut.gf1 { color: #1d4ed8; } .gut.gf2 { color: #2f86d6; } .gut.gf3 { color: #0e9299; }
+  .gut.gr1 { color: #7c3aed; } .gut.gr2 { color: #a855c7; } .gut.gr3 { color: #c2410c; }
+  /* follow one reading frame across the map by hovering it */
+  .mrow.aa:hover { background: #eef2f7; }
+  .mrow.aa.activefr { box-shadow: inset 2px 0 0 var(--accent); }
+  .mrow.aa.firstrev { margin-top: 4px; padding-top: 2px; border-top: 1px dotted #cbd5e1; }
+
+  /* one colour per open reading frame, matched by the swatch in the table */
+  .o0 { background: #cdebd2; } .o1 { background: #d3e4fd; } .o2 { background: #fbe3cb; }
+  .o3 { background: #e7dcfb; } .o4 { background: #cdecef; } .o5 { background: #fbd9e8; }
+  .o6 { background: #ececcb; } .o7 { background: #e0e0e0; }
+  .oact { box-shadow: inset 0 -2px 0 rgba(0,0,0,0.33); }
+  .oswatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px;
+    margin-right: 6px; border: 1px solid rgba(0,0,0,0.18); vertical-align: baseline; }
   /* what a drag selects: everything else is made unselectable so a copied run
      is one clean track and never picks up a position number or a residue */
   .map .gut { -webkit-user-select: none; user-select: none; }
   .sel-nuc .mrow.aa, .sel-nuc .mrow.ruler, .sel-nuc .mrow.feat { -webkit-user-select: none; user-select: none; }
   .sel-prot .mrow.nuc, .sel-prot .mrow.ruler, .sel-prot .mrow.feat { -webkit-user-select: none; user-select: none; }
-  .orf { background: var(--hl-orf); }
-  .feat { background: var(--hl-feat); box-shadow: inset 0 -2px 0 #f59e0b; }
-  .orf.feat { background: #eaf7dd; box-shadow: inset 0 -2px 0 #f59e0b; }
-  .orf.selr, .feat.selr, .orf.feat.selr { background: var(--hl-sel); }
+  .mrow.nuc .feat { box-shadow: inset 0 -2px 0 #f59e0b; }
+  .selr { background: var(--hl-sel) !important; }
   .stopc { background: var(--hl-stop); color: var(--bad); font-weight: 600; }
   .selr { background: var(--hl-sel); }
   .startc { text-decoration: underline; font-weight: 600; }
@@ -221,8 +234,8 @@
     <div id="selBar"></div>
     <div class="maphost" id="maphost"><div class="map" id="map"></div></div>
     <div class="legend">
-      <span class="k"><i style="background:var(--hl-orf)"></i> active ORF</span>
-      <span class="k"><i style="background:var(--hl-feat)"></i> identified feature</span>
+      <span class="k"><i class="o0"></i><i class="o1"></i><i class="o2"></i> each ORF has its own colour, matching its row in the table</span>
+      <span class="k"><i style="background:#fff;box-shadow:inset 0 -2px 0 #f59e0b"></i> identified feature</span>
       <span class="k"><i style="background:var(--hl-sel)"></i> selection</span>
       <span class="k"><i style="background:var(--hl-stop)"></i> stop codon</span>
       <span class="k">drag across the nucleotide line to select; click a residue to select its codon</span>
@@ -1356,7 +1369,7 @@ function classMapFor(L) {
       cls[k] = cls[k] ? cls[k] + " " + name : name;
   }
   var o = S.activeOrf >= 0 ? S.orfs[S.activeOrf] : null;
-  if (o && byId("hlOrf").checked) add(o.start - 1, o.end, "orf");
+  if (o && byId("hlOrf").checked) add(o.start - 1, o.end, "o" + (S.activeOrf % 8) + " oact");
   if (o && byId("hlFeat").checked) {
     S.feats.forEach(function (f) {
       var c = featureCols(f);
@@ -1364,6 +1377,43 @@ function classMapFor(L) {
     });
   }
   if (S.sel) add(S.sel.a, S.sel.b, "selr");
+  return cls;
+}
+
+/* Which ORF, if any, owns a given plus-strand column in a given frame. Each ORF
+   carries its own colour class so two ORFs in the same frame are told apart at
+   a glance, and the same colour marks its row in the table. */
+function orfClassAt(fr) {
+  var bands = [];
+  S.orfs.forEach(function (o, k) {
+    if (o.strand !== fr.strand || o.frame !== fr.frame) return;
+    bands.push({ a: o.start - 1, b: o.end, cls: "o" + (k % 8) + (k === S.activeOrf ? " oact" : "") });
+  });
+  return bands;
+}
+
+/* Per-column classes for one frame's residue track: the ORF band it sits in,
+   and the stop codons, so the eye can follow a single row across the map. */
+function frameClasses(L, fr, mode) {
+  var cls = new Array(L), i;
+  for (i = 0; i < L; i++) cls[i] = "";
+  if (byId("hlOrf").checked) {
+    orfClassAt(fr).forEach(function (bd) {
+      for (var k = Math.max(0, bd.a); k < Math.min(L, bd.b); k++)
+        cls[k] = cls[k] ? cls[k] + " " + bd.cls : bd.cls;
+    });
+  }
+  if (byId("hlStop").checked) {
+    var aa = fr.strand === "+" ? TR.translate(S.seq, fr.offset, S.tid)
+                               : TR.translate(TR.revcomp(S.seq), fr.offset, S.tid);
+    for (var n = 0; n < aa.length; n++) {
+      if (aa[n] !== "*") continue;
+      var c0 = fr.strand === "+" ? fr.offset + 3 * n : L - (fr.offset + 3 * n) - 3;
+      if (c0 < 0 || c0 + 3 > L) continue;
+      var from = mode === "3" ? c0 : c0 + 1, to = mode === "3" ? c0 + 3 : c0 + 2;
+      for (var j = from; j < to; j++) cls[j] = cls[j] ? cls[j] + " stopc" : "stopc";
+    }
+  }
   return cls;
 }
 
@@ -1418,32 +1468,39 @@ function renderMap() {
   var gw = Math.max(6, String(L).length + 2);
 
   /* full-length tracks once, then sliced per block */
-  var fTracks = frames.map(function (fr) { return { fr: fr, s: TR.frameTrack(seq, fr, S.tid, mode) }; });
+  var fTracks = frames.map(function (fr) {
+    return { fr: fr, s: TR.frameTrack(seq, fr, S.tid, mode), cls: frameClasses(L, fr, mode) };
+  });
   var ruler = TR.rulerTrack(0, L, 10);
+  var activeKey = null;
+  if (S.activeOrf >= 0) {
+    var ao = S.orfs[S.activeOrf];
+    activeKey = ao.strand + ao.frame;
+  }
 
   var html = [], i;
   for (i = 0; i < L; i += width) {
     var a = i, b = Math.min(L, i + width);
     html.push('<div class="mblock">');
-    html.push('<div class="mrow ruler"><span class="gut">' + pad("", gw) + '</span><span class="trk">' +
-              esc(ruler.slice(a, b)) + "</span></div>");
+    html.push('<div class="mrow ruler" data-col0="' + a + '"><span class="gut">' + pad("", gw) +
+              '</span><span class="trk">' + esc(ruler.slice(a, b)) + "</span></div>");
     if (view !== "frames") {
       html.push('<div class="mrow nuc" data-col0="' + a + '"><span class="gut">' +
                 pad(String(a + 1), gw, true) + '</span><span class="trk">' +
                 runSpans(seq.slice(a, b), cls.slice(a, b)) + "</span></div>");
     }
+    var seenRev = false;
     fTracks.forEach(function (t) {
       var lab = (t.fr.strand === "+" ? "+" : "−") + t.fr.frame;
-      var stops = byId("hlStop").checked;
-      var seg = t.s.slice(a, b);
-      var inner;
-      if (stops) {
-        inner = seg.replace(/Ter|\*/g, function (m) { return "\u0001" + m + "\u0002"; });
-        inner = esc(inner).replace(/\u0001/g, '<span class="stopc">').replace(/\u0002/g, "</span>");
-      } else inner = esc(seg);
-      html.push('<div class="mrow aa' + (t.fr.strand === "-" ? " rev" : "") + '" data-col0="' + a +
-                '" data-fr="' + t.fr.strand + t.fr.frame + '"><span class="gut">' + pad(lab, gw, true) +
-                '</span><span class="trk">' + inner + "</span></div>");
+      var key = t.fr.strand + t.fr.frame;
+      var firstRev = (t.fr.strand === "-" && !seenRev);
+      if (t.fr.strand === "-") seenRev = true;
+      html.push('<div class="mrow aa' + (t.fr.strand === "-" ? " rev" : "") +
+                (firstRev ? " firstrev" : "") + (key === activeKey ? " activefr" : "") +
+                '" data-col0="' + a + '" data-fr="' + key + '"><span class="gut ' +
+                (t.fr.strand === "+" ? "gf" : "gr") + t.fr.frame + '">' + pad(lab, gw, true) +
+                '</span><span class="trk">' + runSpans(t.s.slice(a, b), t.cls.slice(a, b)) +
+                "</span></div>");
     });
     if (featTrk) {
       var fseg = featTrk.slice(a, b);
@@ -1577,7 +1634,9 @@ function renderOrfs() {
         esc(f.name) + (f.kind === "aligned" ? " " + Math.round(f.identity) + "%" : "") + "</span>";
     }).join("");
     h += '<tr class="pick' + (i === S.activeOrf ? " active" : "") + '" data-orf="' + i + '">' +
-      "<td>" + (o.strand === "+" ? "+" : "−") + o.frame + (o.nested ? ' <span class="hint">internal</span>' : "") + "</td>" +
+      '<td><span class="oswatch o' + (i % 8) + '"></span>' +
+        (o.strand === "+" ? "+" : "−") + o.frame +
+        (o.nested ? ' <span class="hint">internal</span>' : "") + "</td>" +
       '<td class="m">' + o.start + " to " + o.end + "</td>" +
       "<td>" + o.aaLen + " aa<br><span class=\"hint\">" + o.ntLen + " nt</span></td>" +
       '<td class="m">' + o.startCodon + "</td>" +
