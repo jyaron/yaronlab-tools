@@ -47,6 +47,10 @@
   .io-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; flex-wrap: wrap; gap: 6px; }
   .io-head label.block, .io-head h2.ch { margin: 0; }
   .btns { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  /* action cells stay ordinary table cells: display:flex on a td would take it
+     out of the table's column model and draw it outside the row */
+  table.t td.acts { white-space: nowrap; text-align: right; width: 1%; }
+  table.t td.acts button { margin-left: 5px; }
   .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
   .row:last-child { margin-bottom: 0; }
   .row .label { font-size: 0.72rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em;
@@ -246,11 +250,11 @@
     </div>
 
     <div class="row">
-      <span class="label">Drag selects</span>
+      <span class="label">Copy picks up</span>
       <label class="chk"><input type="radio" name="dragsel" value="nuc" checked> nucleotides only</label>
       <label class="chk"><input type="radio" name="dragsel" value="prot"> residues only</label>
       <label class="chk"><input type="radio" name="dragsel" value="all"> everything</label>
-      <span class="inline-hint">sets what a mouse drag and a keyboard copy pick up from the map</span>
+      <span class="inline-hint">what a select-all or keyboard copy takes from the map. Dragging across either the nucleotides or the residues always selects a region.</span>
     </div>
 
     <div id="selBar"></div>
@@ -260,7 +264,7 @@
       <span class="k"><i class="f0"></i><i class="f1"></i><i class="f2"></i> each identified part has its own colour, ruled at both ends</span>
       <span class="k"><i style="background:#1d4ed8"></i> selection</span>
       <span class="k"><i style="background:var(--hl-stop)"></i> stop codon</span>
-      <span class="k">drag across the nucleotide line to select; click a residue to select its codon</span>
+      <span class="k">drag across the nucleotides, or across any residue row, to select; a residue drag snaps to whole codons</span>
     </div>
   </div>
 
@@ -1218,6 +1222,7 @@ var S = {
   tid: 1,
   orfs: [], activeOrf: -1,
   sel: null,              /* {a,b} half-open plus-strand columns */
+  selFrame: null,         /* frame a residue drag was made in, if any */
   feats: [], dna: [],
   charW: 0,
   lastDesign: null
@@ -1579,36 +1584,76 @@ function colFromEvent(e, row) {
   return Math.max(0, Math.min(S.seq.length, col));
 }
 
+/* The residue a column falls in, clamped to the frame rather than refused, so a
+   drag that runs past either end still selects up to the last whole codon. */
+function residueAtCol(fr, col) {
+  var L = S.seq.length, n;
+  if (fr.strand === "+") n = Math.floor((col - fr.offset) / 3);
+  else n = Math.floor(((L - col - 1) - fr.offset) / 3);
+  var maxN = Math.floor((L - fr.offset) / 3) - 1;
+  return Math.max(0, Math.min(maxN, n));
+}
+function frameOfRow(row) {
+  var k = row.dataset.fr;
+  return { strand: k[0], frame: parseInt(k[1], 10), offset: parseInt(k[1], 10) - 1 };
+}
+/* Select whole codons for a residue range of a frame. */
+function selectResidues(fr, r0, r1) {
+  var cols = TR.residueToCols(S.seq.length, fr, Math.min(r0, r1), Math.max(r0, r1) + 1);
+  S.sel = { a: Math.max(0, cols[0]), b: Math.min(S.seq.length, cols[1]) };
+  S.selFrame = fr;
+}
+
 var dragging = null;
 function mapMouseDown(e) {
   var row = e.target.closest ? e.target.closest(".mrow") : null;
   if (!row) return;
   if (row.classList.contains("nuc")) {
-    if (dragMode() === "prot") return;          /* let the browser select text instead */
-    dragging = { anchor: colFromEvent(e, row) };
+    dragging = { kind: "nuc", anchor: colFromEvent(e, row) };
     S.sel = { a: dragging.anchor, b: dragging.anchor + 1 };
+    S.selFrame = null;
     renderMap(); renderSelBar(); renderMutCtx();
     e.preventDefault();
   } else if (row.classList.contains("aa")) {
-    /* clicking a residue selects that residue's codon */
-    var fr = row.dataset.fr;
-    var f = { strand: fr[0], frame: parseInt(fr[1], 10), offset: parseInt(fr[1], 10) - 1 };
-    var col = colFromEvent(e, row);
-    var res = TR.colToResidue(S.seq.length, f, col);
-    if (res < 0) return;
-    var cols = TR.residueToCols(S.seq.length, f, res, res + 1);
-    S.sel = { a: cols[0], b: cols[1] };
+    /* drag along the residue track: the selection snaps to whole codons, which
+       is what the mutagenesis panel needs anyway */
+    var f = frameOfRow(row);
+    var res = residueAtCol(f, colFromEvent(e, row));
+    dragging = { kind: "aa", fr: f, anchor: res };
+    selectResidues(f, res, res);
     renderMap(); renderSelBar(); renderMutCtx();
+    e.preventDefault();
   }
 }
+/* The row to measure the pointer against: the one it is over when that row is
+   the right kind, otherwise the matching row in the same block, so a drag can
+   run down the page and across several lines. */
+function refRowFor(e, selector) {
+  var t = e.target.closest ? e.target.closest(".mrow") : null;
+  if (t && t.matches(selector)) return t;
+  if (t && t.parentNode && t.parentNode.querySelector) {
+    var sib = t.parentNode.querySelector(selector);
+    if (sib) return sib;
+  }
+  return document.querySelector(selector);
+}
+
 var dragFrame = null;
 function mapMouseMove(e) {
   if (!dragging) return;
-  var row = document.querySelector(".mrow.nuc");
-  var target = e.target.closest ? e.target.closest(".mrow.nuc") : null;
-  var col = colFromEvent(e, target || row);
-  var a = Math.min(dragging.anchor, col), b = Math.max(dragging.anchor, col) + 1;
-  S.sel = { a: a, b: Math.min(S.seq.length, b) };
+  if (dragging.kind === "aa") {
+    var key = dragging.fr.strand + dragging.fr.frame;
+    var row = refRowFor(e, '.mrow.aa[data-fr="' + key + '"]');
+    if (!row) return;
+    var res = residueAtCol(dragging.fr, colFromEvent(e, row));
+    selectResidues(dragging.fr, dragging.anchor, res);
+  } else {
+    var nrow = refRowFor(e, ".mrow.nuc");
+    if (!nrow) return;
+    var col = colFromEvent(e, nrow);
+    var a = Math.min(dragging.anchor, col), b = Math.max(dragging.anchor, col) + 1;
+    S.sel = { a: a, b: Math.min(S.seq.length, b) };
+  }
   if (dragFrame) return;
   dragFrame = (window.requestAnimationFrame || function (fn) { return setTimeout(fn, 16); })(function () {
     dragFrame = null;
@@ -1644,6 +1689,8 @@ function selInFrame(fr) {
    and every line inside it is a single non-wrapping line. It sits above the
    map, so if it grew or appeared while the mouse was down it would push the
    map and ruin the drag that is creating it. */
+function selFrame() { return S.selFrame || activeFrame(); }
+
 function renderSelBar() {
   var box = byId("selBar");
   if (!S.sel || S.sel.b <= S.sel.a) {
@@ -1652,7 +1699,7 @@ function renderSelBar() {
       "or use the select button on an ORF or feature row.</span></div>";
     return;
   }
-  var nuc = selNuc(), fr = activeFrame(), inf = selInFrame(fr);
+  var nuc = selNuc(), fr = selFrame(), inf = selInFrame(fr);
   var preview = nuc.length > 90 ? nuc.slice(0, 44) + " ... " + nuc.slice(-44) : nuc;
   var h = '<div class="selbar">';
   h += '<div class="selline">';
@@ -1700,7 +1747,7 @@ function renderOrfs() {
       '<td class="m">' + (o.hasStop ? o.stopCodon : '<span class="hint">runs to end</span>') + "</td>" +
       "<td>" + (m === null ? '<span class="hint">n/a</span>' : fx(m / 1000, 1) + " kDa") + "</td>" +
       "<td>" + (tags || '<span class="hint">nothing recognized</span>') + "</td>" +
-      '<td class="btns"><button class="tiny" data-onuc="' + i + '">nt</button>' +
+      '<td class="acts"><button class="tiny" data-onuc="' + i + '">nt</button>' +
       '<button class="tiny" data-oaa="' + i + '">aa</button></td></tr>';
   });
   h += "</tbody></table></div>";
@@ -1758,7 +1805,7 @@ function renderFeat() {
           (f.alts.length > 4 ? " and " + (f.alts.length - 4) + " more" : "") +
           "; these variants differ by few residues</span>" : "") +
         (f.cite ? '<br><span class="hint">' + refLink(f.cite) + "</span>" : "") + "</td>" +
-      '<td class="btns"><button class="tiny" data-fsel="' + i + '">select</button>' +
+      '<td class="acts"><button class="tiny" data-fsel="' + i + '">select</button>' +
       '<button class="tiny" data-fnuc="' + i + '">nt</button></td></tr>';
   });
   h += "</tbody></table></div>";
@@ -1783,7 +1830,7 @@ function renderDna() {
     h += "<tr><td>" + esc(d.name) + "</td><td>" + esc(d.kind) + "</td><td>" + d.strand + "</td>" +
       '<td class="m">' + d.start + " to " + d.end + "</td><td class=\"m\">" + esc(d.match) + "</td>" +
       "<td>" + esc(d.note) + "</td>" +
-      '<td class="btns"><button class="tiny" data-dsel="' + i + '">select</button></td></tr>';
+      '<td class="acts"><button class="tiny" data-dsel="' + i + '">select</button></td></tr>';
   });
   h += "</tbody></table>";
   h += '<div class="hint">Promoter and priming sequences are the cores shared by two independent ' +
@@ -2181,7 +2228,7 @@ function doCopy(what) {
   if (what === "fastap") return copyText(">" + recName() + "_" + (fr.strand === "+" ? "frame" : "rframe") +
     fr.frame + "\n" + wrap60(activeProtein()));
   if (what === "selnuc") return copyText(selNuc());
-  if (what === "selaa") { var inf = selInFrame(fr); return copyText(inf ? inf.aa : ""); }
+  if (what === "selaa") { var inf = selInFrame(selFrame()); return copyText(inf ? inf.aa : ""); }
   if (what === "selfasta") return copyText(">" + recName() + "_" + (S.sel.a + 1) + "_" + S.sel.b +
     "\n" + wrap60(selNuc()));
   if (what === "mutnuc") return copyText(S.lastDesign ? wrap60(S.lastDesign.mutOrf) : "", "flash2");
@@ -2244,6 +2291,7 @@ function selectOrf(i) {
   var o = S.orfs[i];
   showFramesFor(o);
   S.sel = { a: o.start - 1, b: o.end };
+  S.selFrame = null;
   renderAll();
 }
 
@@ -2315,8 +2363,8 @@ function init() {
     var t = e.target;
     if (!t || !t.dataset) return;
     if (t.dataset.copy) { doCopy(t.dataset.copy); return; }
-    if (t.id === "bSelAll") { S.sel = { a: 0, b: S.seq.length }; renderMap(); renderSelBar(); renderMutCtx(); return; }
-    if (t.id === "bSelClear") { S.sel = null; renderMap(); renderSelBar(); renderMutCtx(); return; }
+    if (t.id === "bSelAll") { S.sel = { a: 0, b: S.seq.length }; S.selFrame = null; renderMap(); renderSelBar(); renderMutCtx(); return; }
+    if (t.id === "bSelClear") { S.sel = null; S.selFrame = null; renderMap(); renderSelBar(); renderMutCtx(); return; }
     if (t.dataset.onuc !== undefined) { copyText(wrap60(S.orfs[+t.dataset.onuc].dna)); return; }
     if (t.dataset.oaa !== undefined) { copyText(wrap60(S.orfs[+t.dataset.oaa].protein)); return; }
     if (t.dataset.fsel !== undefined) { selectFeature(+t.dataset.fsel); return; }
@@ -2324,6 +2372,7 @@ function init() {
     if (t.dataset.dsel !== undefined) {
       var d = S.dna[+t.dataset.dsel];
       S.sel = { a: d.start - 1, b: d.end };
+      S.selFrame = null;
       renderMap(); renderSelBar(); renderMutCtx(); return;
     }
     var row = t.closest ? t.closest("tr[data-orf]") : null;
@@ -2345,6 +2394,7 @@ function selectFeature(i) {
   var f = S.feats[i], c = featureCols(f);
   if (!c) return;
   S.sel = { a: c.a, b: c.b };
+  S.selFrame = null;
   renderMap(); renderSelBar(); renderMutCtx();
 }
 function copyFeatureNuc(i) {
