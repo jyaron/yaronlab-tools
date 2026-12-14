@@ -4,7 +4,7 @@
 
 Research tools from the Yaron lab.
 
-## Flagship: benchsiDE
+## Hosted separately
 
 **[benchsiDE](https://www.benchside.org)** (benchside.org) is the lab's tool for
 differential expression and cross-dataset analysis of bulk RNA-seq counts, with
@@ -14,8 +14,13 @@ meta-analysis across datasets, and replication of a signature in independent dat
 including across species by homology. Source and validation:
 [github.com/jyaron/benchsiDE](https://github.com/jyaron/benchsiDE).
 
-benchsiDE is a separate project with its own domain and repository; it is featured
-on the landing page but is not part of this site's source.
+SeqFoundry (seqfoundry.org) is the lab's construct workbench: translation in any of the
+25 NCBI genetic codes, ORF and part identification, mutagenesis primers and clone
+checks. It was formerly /translate in this repository and is now a separate
+project with its own domain and repository.
+
+Both are separate projects with their own domains and repositories. They are
+featured on the landing page and are not part of this site's source.
 
 ## Utilities
 
@@ -29,6 +34,7 @@ nearest-neighbor Tm, degenerate codons) inlined into each page.
 | URL | Tool |
 |---|---|
 | [/construct](https://yaronlab.tools/construct/) | Plasmid construct builder: fusion and affinity tags, fluorescent proteins and self-labeling tags, linkers, codon optimization for mammalian or E. coli expression, Kozak and Shine-Dalgarno signals, restriction-site avoidance, cited methods text, GenBank export |
+| [/mutate](https://yaronlab.tools/mutate/) | Site-directed mutagenesis primer designer: substitutions, insertions, deletions; nearest-neighbor Tm, host-optimized codons, overlapping or back-to-back styles, order table and methods text |
 | [/scan](https://yaronlab.tools/scan/) | Scanning mutagenesis designer: alanine, glycine, or saturation scans across a position range; per-position primers, degenerate codons, library complexity |
 | [/degenerate](https://yaronlab.tools/degenerate/) | Degenerate codon designer: minimal IUPAC codon for a chosen amino-acid set, codon decoding, library diversity |
 
@@ -36,7 +42,6 @@ nearest-neighbor Tm, degenerate codons) inlined into each page.
 
 | URL | Tool |
 |---|---|
-| [/translate](https://yaronlab.tools/translate/) | Translate, ORF finder and mutagenesis: six-frame translation in any of the 25 NCBI genetic codes, a codon-aligned nucleotide and protein map whose tracks copy separately, automatic ORF ranking with affinity tags and fusion partners identified inside them, and primers plus thermocycler conditions for editing a selected stretch |
 | [/dna](https://yaronlab.tools/dna/) | DNA sequence toolbox: cleanup, reverse complement, DNA to RNA, case conversion, line wrapping, position numbering |
 
 ### Figures & data
