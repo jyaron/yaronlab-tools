@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>yaronlab.tools: research tools from the Yaron lab</title>
-<meta name="description" content="Research tools from the Yaron lab: benchsiDE for RNA-seq differential expression, plus free single-file utilities for cloning, protein engineering, figure layout, and lab writing.">
+<meta name="description" content="Research tools from the Yaron lab: benchsiDE for RNA-seq differential expression, SeqFoundry for construct design, plus free single-file utilities for cloning, protein engineering, figure layout, and lab writing.">
 <style>
   :root {
     --bg: #f6f7f9; --card: #ffffff; --ink: #1a202c; --muted: #64748b;
@@ -70,6 +70,20 @@
     </div>
   </a>
 
+  <a class="featured" href="https://seqfoundry.org">
+    <span class="badge">Hosted separately</span>
+    <div class="name">SeqFoundry</div>
+    <div class="host">seqfoundry.org &#8599;</div>
+    <p class="blurb">A construct workbench: six-frame translation in any of the 25 NCBI genetic codes with a codon-aligned map whose tracks copy separately, open reading frames ranked with their tags and fusion partners identified, site-directed mutagenesis primers with thermocycler conditions, construct and clone checks, and codon usage tables that carry their own provenance. Formerly /translate here.</p>
+    <div class="chips">
+      <span class="chip">25 genetic codes</span>
+      <span class="chip">ORF &amp; part identification</span>
+      <span class="chip">mutagenesis primers</span>
+      <span class="chip">clone calling</span>
+      <span class="chip">declared codon tables</span>
+    </div>
+  </a>
+
   <!-- CATEGORY: cloning & protein engineering -->
   <div class="cat">
     <p class="section-label">Cloning &amp; protein engineering</p>
@@ -77,6 +91,9 @@
       <li><a class="tool-card" href="/construct/">
         <h2><span class="path">/construct</span>: plasmid construct builder</h2>
         <p>Assemble a synthesis-ready coding sequence: fusion and affinity tags, fluorescent proteins and self-labeling tags, linkers, codon optimization for mammalian or E. coli expression, Kozak or Shine-Dalgarno signals, restriction-site avoidance, a cited methods paragraph, and annotated GenBank export.</p></a></li>
+      <li><a class="tool-card" href="/mutate/">
+        <h2><span class="path">/mutate</span>: site-directed mutagenesis primers</h2>
+        <p>Design primers for substitutions, insertions, and deletions, with nearest-neighbor Tm, host-optimized codons, overlapping or back-to-back styles, and a ready-to-order table with methods text.</p></a></li>
       <li><a class="tool-card" href="/scan/">
         <h2><span class="path">/scan</span>: scanning mutagenesis designer</h2>
         <p>Alanine, glycine, or saturation scans across a range of positions: per-position primers, degenerate codons, and library complexity, as single-site variants.</p></a></li>
@@ -90,9 +107,6 @@
   <div class="cat">
     <p class="section-label">Sequence utilities</p>
     <ul class="tools">
-      <li><a class="tool-card" href="/translate/">
-        <h2><span class="path">/translate</span>: translate, ORF finder and mutagenesis</h2>
-        <p>Six-frame translation in any of the 25 NCBI genetic codes, laid out as a codon-aligned nucleotide and protein map whose tracks copy one at a time, so the nucleotide sequence comes out clean even while the residues are shown above it. Open reading frames are ranked with the affinity tags, epitopes, protease sites and fusion partners inside them identified, and a selected stretch can be mutated, deleted or extended with the primers and thermocycler program reported.</p></a></li>
       <li><a class="tool-card" href="/dna/">
         <h2><span class="path">/dna</span>: DNA sequence toolbox</h2>
         <p>Clean up pasted sequences, reverse complement, DNA &harr; RNA, change case, rewrap lines, and add or strip position numbers. FASTA-aware.</p></a></li>
@@ -132,7 +146,7 @@
   </div>
 
   <footer>
-    Built and maintained by the Yaron lab. The utilities are single self-contained pages you can save and run offline; benchsiDE lives at <a href="https://www.benchside.org">benchside.org</a>.
+    Built and maintained by the Yaron lab. The utilities are single self-contained pages you can save and run offline; benchsiDE lives at <a href="https://www.benchside.org">benchside.org</a> and SeqFoundry at <a href="https://seqfoundry.org">seqfoundry.org</a>.
   </footer>
 </div>
 </body>
